@@ -275,6 +275,21 @@ void main() {
         {'path': '/native/export.heic', 'originalName': 'export.heic'});
     await tester.pump();
     expect(vm.items, isEmpty);
+    // Selecting the chip itself reuses the visible library thumbnail even
+    // when the original cannot be rendered by a file-backed preview.
+    await tester.tap(find.byIcon(Icons.add_circle_outline));
+    await tester.pump();
+    final selectedPhoto = find.byWidgetPredicate((widget) =>
+        widget is Image && widget.width == 72 && widget.height == 72);
+    expect(selectedPhoto, findsOneWidget);
+    final chipPhoto = find.byWidgetPredicate((widget) =>
+        widget is Image && widget.width == 46 && widget.height == 46);
+    expect(tester.widget<Image>(selectedPhoto).image,
+        tester.widget<Image>(chipPhoto).image);
+    expect(find.byIcon(Icons.check_circle), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.check_circle));
+    await tester.pump();
+    expect(selectedPhoto, findsNothing);
     expect(find.text('keep draft'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     vm.dispose();

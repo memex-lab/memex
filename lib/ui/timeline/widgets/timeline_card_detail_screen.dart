@@ -2188,7 +2188,7 @@ class _FullScreenGalleryState extends State<_FullScreenGallery> {
               final asset = widget.assets[index];
               if (asset.isImage) {
                 return PhotoViewGalleryPageOptions(
-                  imageProvider: LocalImage.provider(asset.url),
+                  imageProvider: LocalImage.provider(asset.url, maxSide: 4096),
                   initialScale: PhotoViewComputedScale.contained,
                   heroAttributes: PhotoViewHeroAttributes(tag: asset.url),
                 );

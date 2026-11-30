@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:logging/logging.dart';
 import 'package:memex/utils/logger.dart';
@@ -142,11 +143,34 @@ class AssetSafetyService {
     final file = File(filePath);
     if (!await file.exists()) return _missingReport(filePath);
     final fileSize = await file.length();
-    final metadata =
-        imageExtensions.contains(path.extension(filePath).toLowerCase())
-            ? await _readImageMetadataAsync(filePath)
-            : null;
+    final extension = path.extension(filePath).toLowerCase();
+    _ImageMetadata? metadata;
+    if (extension == '.heic' || extension == '.heif') {
+      if (fileSize <= config.maxImageBytesForAnalysis) {
+        metadata = await _readHeifDimensions(filePath);
+      }
+    } else if (imageExtensions.contains(extension)) {
+      metadata = await _readImageMetadataAsync(filePath);
+    }
     return _inspectMetadata(filePath, fileSize, config, metadata);
+  }
+
+  // A HEIF container may hold thumbnails, tiles and auxiliary images as well
+  // as the primary photo. Ask the platform codec for the display dimensions.
+  Future<_ImageMetadata?> _readHeifDimensions(String filePath) async {
+    ui.ImmutableBuffer? buffer;
+    ui.ImageDescriptor? descriptor;
+    try {
+      buffer = await ui.ImmutableBuffer.fromFilePath(filePath);
+      descriptor = await ui.ImageDescriptor.encoded(buffer);
+      return _ImageMetadata(descriptor.width, descriptor.height);
+    } catch (error) {
+      _logger.fine('Could not read HEIF dimensions: $error');
+      return null;
+    } finally {
+      descriptor?.dispose();
+      buffer?.dispose();
+    }
   }
 
   AssetSafetyReport inspectFileSync(
@@ -248,8 +272,12 @@ class AssetSafetyService {
       }
     } else {
       safeForPreview = fileSize <= config.maxUnknownImageBytesForPreview;
-      safeForAnalysis = safeForPreview;
+      safeForAnalysis =
+          safeForPreview && fileSize <= config.maxImageBytesForAnalysis;
       safeForOcr = false;
+      if (safeForPreview && !safeForAnalysis) {
+        reasons.add('image file size exceeds the analysis limit');
+      }
       if (safeForPreview) {
         reasons.add('image dimensions are unavailable; OCR skipped');
       } else {
@@ -322,6 +350,12 @@ class AssetSafetyService {
           ? 'asset is within safety limits'
           : reasons.join('; '),
     );
+  }
+
+  /// Dimensions from a short file header, without invoking a bitmap decoder.
+  Future<(int, int)?> readHeaderDimensions(String filePath) async {
+    final metadata = await _readImageMetadataAsync(filePath);
+    return metadata == null ? null : (metadata.width, metadata.height);
   }
 
   Future<_ImageMetadata?> _readImageMetadataAsync(String filePath) async {

@@ -2,8 +2,11 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
 import 'package:crypto/crypto.dart';
-import 'package:flutter_image_compress/flutter_image_compress.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:logging/logging.dart';
 import 'package:memex/data/services/asset_safety_service.dart';
@@ -14,8 +17,7 @@ import 'package:memex/utils/async_work_queue.dart';
 
 typedef TempDirectoryProvider = Future<Directory> Function();
 typedef NetworkImageFetcher = Future<http.Response> Function(Uri uri);
-typedef ImageSafetyInspector = Future<AssetSafetyReport> Function(String path,
-    {required AssetSafetyConfig config});
+typedef ImageHeaderReader = Future<(int, int)?> Function(String path);
 
 typedef ImageFileCompressor = Future<String?> Function({
   required String sourcePath,
@@ -51,28 +53,29 @@ class ImagePreviewCacheService {
     TempDirectoryProvider? tempDirectoryProvider,
     ImageFileCompressor? compressor,
     NetworkImageFetcher? networkImageFetcher,
-    ImageSafetyInspector? safetyInspector,
+    ImageHeaderReader? headerReader,
   })  : _tempDirectoryProvider = tempDirectoryProvider ?? getTemporaryDirectory,
         _compressor = compressor ?? _defaultCompressor,
         _networkImageFetcher = networkImageFetcher ?? http.get,
-        _safetyInspector = safetyInspector ??
-            ((source, {required config}) => AssetSafetyService.instance
-                .inspectFile(source, config: config));
+        _headerReader =
+            headerReader ?? AssetSafetyService.instance.readHeaderDimensions;
 
   static final ImagePreviewCacheService instance = ImagePreviewCacheService();
 
   static const int maxPreviewSide = 768;
   static const int previewQuality = 80;
   static const String cacheDirectoryName = 'image_cache';
-  static const String cacheFileSuffix = '_max768.jpg';
-  static const AssetSafetyConfig previewSourceSafetyConfig = AssetSafetyConfig(
-    maxPixelsForDecode: 48000000,
-  );
+  static const String cacheFileSuffix = '.thumb';
+  static const int maxRequestedSide = 4096;
+  static int displayBucket(int pixels) =>
+      ((pixels.clamp(1, maxRequestedSide) + 63) ~/ 64) * 64;
+
+  static const _channel = MethodChannel('com.memexlab.memex/image_thumbnail');
 
   final TempDirectoryProvider _tempDirectoryProvider;
   final ImageFileCompressor _compressor;
   final NetworkImageFetcher _networkImageFetcher;
-  final ImageSafetyInspector _safetyInspector;
+  final ImageHeaderReader _headerReader;
   final AsyncWorkQueue _previewQueue = AsyncWorkQueue(maxConcurrent: 2);
   final Map<String, Future<ImagePreviewFile>> _pending = {};
   Future<void> _clearBarrier = Future<void>.value();
@@ -85,14 +88,39 @@ class ImagePreviewCacheService {
     required int maxHeight,
     required int quality,
   }) async {
-    final result = await FlutterImageCompress.compressAndGetFile(
-      sourcePath,
-      targetPath,
-      minWidth: maxWidth,
-      minHeight: maxHeight,
-      quality: quality,
-    );
-    return result?.path;
+    if (Platform.isIOS) {
+      final success = await _channel.invokeMethod<bool>('create', {
+        'source': sourcePath,
+        'target': targetPath,
+        'maxSide': maxWidth,
+        'quality': quality,
+      });
+      return success == true ? targetPath : null;
+    }
+    final buffer = await ui.ImmutableBuffer.fromFilePath(sourcePath);
+    ui.ImageDescriptor? descriptor;
+    ui.Codec? codec;
+    ui.Image? image;
+    try {
+      descriptor = await ui.ImageDescriptor.encoded(buffer);
+      final scale = math.min(1.0,
+          math.min(maxWidth / descriptor.width, maxHeight / descriptor.height));
+      codec = await descriptor.instantiateCodec(
+        targetWidth: math.max(1, (descriptor.width * scale).round()),
+        targetHeight: math.max(1, (descriptor.height * scale).round()),
+      );
+      image = (await codec.getNextFrame()).image;
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+      if (bytes == null) return null;
+      await File(targetPath).writeAsBytes(
+          bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes));
+      return targetPath;
+    } finally {
+      image?.dispose();
+      codec?.dispose();
+      descriptor?.dispose();
+      buffer.dispose();
+    }
   }
 
   static bool isPreviewableImagePath(String filePath) {
@@ -100,10 +128,12 @@ class ImagePreviewCacheService {
     return AssetSafetyService.imageExtensions.contains(extension);
   }
 
-  Future<File> cacheFileForSource(String source) async {
+  Future<File> cacheFileForSource(String source,
+      {int maxSide = maxPreviewSide}) async {
     final cacheDir = await _cacheDirectory();
     final filenameHash = md5.convert(utf8.encode(source)).toString();
-    return File(path.join(cacheDir.path, '$filenameHash$cacheFileSuffix'));
+    return File(path.join(cacheDir.path,
+        '${filenameHash}_v2_${maxSide.clamp(1, maxRequestedSide)}$cacheFileSuffix'));
   }
 
   /// Removes previews derived from workspace files or downloaded image URLs.
@@ -138,14 +168,17 @@ class ImagePreviewCacheService {
   Future<ImagePreviewFile> getOrCreatePreview({
     required String source,
     required bool isLocalFile,
+    int maxSide = maxPreviewSide,
   }) {
-    final key = '$isLocalFile:$source';
+    final side = maxSide.clamp(1, maxRequestedSide);
+    final key = '$isLocalFile:$side:$source';
     final existing = _pending[key];
     if (existing != null) return existing;
     final barrier = _clearBarrier;
     final job = () async {
       await barrier;
-      return _getOrCreatePreview(source: source, isLocalFile: isLocalFile);
+      return _getOrCreatePreview(
+          source: source, isLocalFile: isLocalFile, maxSide: side);
     }();
     _pending[key] = job;
     void release() {
@@ -160,6 +193,7 @@ class ImagePreviewCacheService {
   Future<ImagePreviewFile> _getOrCreatePreview({
     required String source,
     required bool isLocalFile,
+    required int maxSide,
   }) async {
     if (source.isEmpty) {
       throw const ImagePreviewUnavailable('image source is empty');
@@ -168,7 +202,7 @@ class ImagePreviewCacheService {
     if (isLocalFile && !await File(source).exists()) {
       throw ImagePreviewUnavailable('source image is missing: $source');
     }
-    final cacheFile = await cacheFileForSource(source);
+    final cacheFile = await cacheFileForSource(source, maxSide: maxSide);
     if (await cacheFile.exists()) {
       return ImagePreviewFile(
         file: cacheFile,
@@ -182,6 +216,7 @@ class ImagePreviewCacheService {
           source: source,
           isLocalFile: isLocalFile,
           cacheFile: cacheFile,
+          maxSide: maxSide,
         ));
   }
 
@@ -189,9 +224,11 @@ class ImagePreviewCacheService {
     required String source,
     required bool isLocalFile,
     required File cacheFile,
+    required int maxSide,
   }) async {
     String sourcePath = source;
-    File? tempDownloadFile;
+    final workDir = await cacheFile.parent.createTemp('preview_');
+    final staged = File(path.join(workDir.path, 'thumbnail'));
 
     try {
       if (!isLocalFile) {
@@ -209,67 +246,49 @@ class ImagePreviewCacheService {
           );
         }
 
-        final cacheDir = await _cacheDirectory();
         final extension = _networkImageExtension(response, source);
-        tempDownloadFile = File(
-          path.join(
-            cacheDir.path,
-            'temp_${DateTime.now().microsecondsSinceEpoch}$extension',
-          ),
-        );
+        final tempDownloadFile =
+            File(path.join(workDir.path, 'source$extension'));
         await tempDownloadFile.writeAsBytes(response.bodyBytes);
         sourcePath = tempDownloadFile.path;
       }
 
-      final sourceSafety = await _safetyInspector(
-        sourcePath,
-        config: previewSourceSafetyConfig,
-      );
-      if (!sourceSafety.safeForPreview) {
-        throw ImagePreviewUnavailable(sourceSafety.reason);
-      }
-
-      final shouldCopyOriginal = sourceSafety.width != null &&
-          sourceSafety.height != null &&
-          sourceSafety.width! <= maxPreviewSide &&
-          sourceSafety.height! <= maxPreviewSide;
-
-      String? resultPath;
-      if (shouldCopyOriginal) {
-        final copiedFile = await File(sourcePath).copy(cacheFile.path);
-        resultPath = copiedFile.path;
+      // Preserve small PNGs and animations byte-for-byte. Larger files and
+      // formats needing conversion go directly to a size-limited decoder.
+      final canCopy = const {'.png', '.gif', '.jpg', '.jpeg', '.webp'}
+              .contains(path.extension(sourcePath).toLowerCase()) &&
+          await File(sourcePath).length() <= 1024 * 1024;
+      final dimensions = canCopy ? await _headerReader(sourcePath) : null;
+      if (dimensions != null &&
+          dimensions.$1 > 0 &&
+          dimensions.$2 > 0 &&
+          dimensions.$1 <= maxSide &&
+          dimensions.$2 <= maxSide) {
+        await File(sourcePath).copy(staged.path);
       } else {
-        resultPath = await _compressor(
+        final result = await _compressor(
           sourcePath: sourcePath,
-          targetPath: cacheFile.path,
-          maxWidth: maxPreviewSide,
-          maxHeight: maxPreviewSide,
+          targetPath: staged.path,
+          maxWidth: maxSide,
+          maxHeight: maxSide,
           quality: previewQuality,
         );
+        if (result == null ||
+            !await staged.exists() ||
+            await staged.length() == 0) {
+          throw const ImagePreviewUnavailable('thumbnail generation failed');
+        }
       }
-
-      if (resultPath == null) {
-        throw const ImagePreviewUnavailable('safe preview generation failed');
-      }
-
-      final resultSafety = await _safetyInspector(
-        resultPath,
-        config: const AssetSafetyConfig(),
-      );
-      if (!resultSafety.safeForPreview) {
-        throw ImagePreviewUnavailable(resultSafety.reason);
-      }
-
-      final resultFile = File(resultPath);
+      final contentType = await detectImageContentType(staged.path);
+      await staged.rename(cacheFile.path);
       return ImagePreviewFile(
-        file: resultFile,
-        contentType: await detectImageContentType(resultFile.path),
-        cacheHit: false,
-      );
+          file: cacheFile, contentType: contentType, cacheHit: false);
+    } on ImagePreviewUnavailable {
+      rethrow;
+    } catch (error) {
+      throw ImagePreviewUnavailable('thumbnail generation failed: $error');
     } finally {
-      if (tempDownloadFile != null && await tempDownloadFile.exists()) {
-        await tempDownloadFile.delete();
-      }
+      await workDir.delete(recursive: true);
     }
   }
 
