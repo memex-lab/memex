@@ -268,6 +268,11 @@ class LocalAssetServer {
                     await ImagePreviewCacheService.instance.getOrCreatePreview(
                   source: filePath,
                   isLocalFile: true,
+                  maxSide: ImagePreviewCacheService.displayBucket(
+                    int.tryParse(
+                            request.uri.queryParameters['previewSide'] ?? '') ??
+                        ImagePreviewCacheService.maxPreviewSide,
+                  ),
                 );
                 responseFile = preview.file;
                 previewContentType = preview.contentType;

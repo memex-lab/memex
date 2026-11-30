@@ -65,6 +65,17 @@ void main() {
     expect(
         response.headers.toLowerCase(), contains('content-type: image/jpeg'));
     expect(response.body, cachedPreviewBytes);
+
+    final sized = await ImagePreviewCacheService.instance.cacheFileForSource(
+      sourceImage.path,
+      maxSide: 256,
+    );
+    const sizedBytes = [0xff, 0xd8, 0xff, 1, 0xff, 0xd9];
+    await sized.writeAsBytes(sizedBytes);
+    addTearDown(sized.delete);
+    final cardResponse = await _rawHttpGet(port,
+        '/assets/$userId/safe.png?token=${LocalAssetServer.accessToken!}&previewSide=216');
+    expect(cardResponse.body, sizedBytes);
   });
 }
 

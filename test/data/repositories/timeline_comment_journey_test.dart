@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/painting.dart';
+import 'package:flutter/services.dart' show MethodChannel;
 
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -79,6 +80,14 @@ void main() {
     await UserStorage.initL10n();
     await UserStorage.saveUser(user);
     final root = await Directory.systemTemp.createTemp('memex-photo-journal');
+    const paths = MethodChannel('plugins.flutter.io/path_provider');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+        paths,
+        (call) async =>
+            call.method == 'getTemporaryDirectory' ? root.path : null);
+    addTearDown(() => messenger.setMockMethodCallHandler(paths, null));
     addTearDown(() => root.delete(recursive: true));
     await FileSystemService.init(root.path);
     addTearDown(LocalAssetServer.stopServer);

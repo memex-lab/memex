@@ -1,7 +1,7 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:memex/ui/chat/view_models/photo_attachments_viewmodel.dart';
 import 'package:memex/ui/core/widgets/reliable_asset_picker.dart';
+import 'package:memex/ui/core/widgets/local_image.dart';
 import 'package:memex/utils/user_storage.dart';
 
 /// Keeps the picker thumbnail visible while the original is being exported.
@@ -33,8 +33,8 @@ class SelectedPhotoAttachmentThumb extends StatelessWidget {
                             fit: BoxFit.cover,
                             gaplessPlayback: true)
                         : item.prepared != null
-                            ? Image.file(File(item.prepared!.path),
-                                fit: BoxFit.cover, cacheWidth: 200)
+                            ? LocalImage(
+                                url: item.prepared!.path, fit: BoxFit.cover)
                             : const ColoredBox(color: Color(0xFF2A2A2A)),
               ),
             ),
