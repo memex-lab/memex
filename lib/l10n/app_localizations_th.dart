@@ -10,6 +10,7 @@ class AppLocalizationsTh extends AppLocalizations {
 
   @override
   String get chatThinkingMessage => 'กำลังคิด…';
+
   @override
   String get preparingSelectedPhotos => 'กำลังเตรียมรูปภาพ…';
 
@@ -1888,6 +1889,16 @@ class AppLocalizationsTh extends AppLocalizations {
   }
 
   @override
+  String get invalidModelConfigPlain =>
+      'คุณยังบันทึกต่อได้โดยไม่ใช้ AI เปิด AI เมื่อต้องการให้ช่วยจัดระเบียบและสรุปสิ่งที่บันทึก';
+
+  @override
+  String get keepRecording => 'บันทึกต่อ';
+
+  @override
+  String get turnOnAi => 'เปิด AI';
+
+  @override
   String get discardChangesTitle => 'ออกจากหน้านี้?';
 
   @override
@@ -1915,6 +1926,9 @@ class AppLocalizationsTh extends AppLocalizations {
 
   @override
   String get processingStatus => 'กำลังประมวลผล';
+
+  @override
+  String get waitingForNetworkStatus => 'กำลังรอเครือข่าย';
 
   @override
   String get failedStatus => 'ล้มเหลว';
@@ -2551,6 +2565,73 @@ class AppLocalizationsTh extends AppLocalizations {
   @override
   String get useLocalSpeechToTextDesc =>
       'เมื่อเปิดใช้งาน เสียงจะถอดในเครื่องก่อนส่ง — มีประโยชน์สำหรับโมเดลที่ไม่รองรับการป้อนเสียง เมื่อปิด จะส่งเสียงต้นฉบับตรงไปยังโมเดล';
+
+  @override
+  String get localSpeechModelTitle => 'โมเดลเสียง';
+
+  @override
+  String get localSpeechModelSenseVoice => 'SenseVoice';
+
+  @override
+  String get localSpeechModelWhisper => 'หลายภาษา';
+
+  @override
+  String get localSpeechLanguageTitle => 'ภาษาที่พูด';
+
+  @override
+  String get localSpeechLanguageAuto => 'อัตโนมัติ';
+
+  @override
+  String get localSpeechLanguageUnsupported =>
+      'โมเดลในเครื่องนี้ไม่ครอบคลุมภาษานั้น หลายภาษารวมเยอรมันและภาษายุโรปอื่น SenseVoice ครอบคลุมจีน อังกฤษ ญี่ปุ่น เกาหลี และกวางตุ้ง';
+
+  @override
+  String get analyzeVocalToneTitle => 'วิเคราะห์น้ำเสียง';
+
+  @override
+  String get analyzeVocalToneDesc =>
+      'ค่าเริ่มต้นปิด เมื่อเปิด จะมีข้อความสั้นเรื่องอารมณ์และพลังในฉบับร่างเสียงก่อนส่ง โมเดลในเครื่องอยู่บนเครื่อง เสียงจะไปยังโมเดลที่ตั้งไว้ก็ต่อเมื่อโมเดลในเครื่องไม่มีเครื่องหมายน้ำเสียง';
+
+  @override
+  String vocalToneLine(String mood, String energy) {
+    return 'น้ำเสียง: $mood, $energy.';
+  }
+
+  @override
+  String get vocalToneMoodHappy => 'ดีใจ';
+
+  @override
+  String get vocalToneMoodSad => 'เศร้า';
+
+  @override
+  String get vocalToneMoodAngry => 'โกรธ';
+
+  @override
+  String get vocalToneMoodCalm => 'สงบ';
+
+  @override
+  String get vocalToneMoodTense => 'ตึงเครียด';
+
+  @override
+  String get vocalToneMoodDispleased => 'ไม่พอใจ';
+
+  @override
+  String get vocalToneMoodSurprised => 'ประหลาดใจ';
+
+  @override
+  String get vocalToneMoodLaughter => 'หัวเราะ';
+
+  @override
+  String get vocalToneMoodCrying => 'ร้องไห้';
+
+  @override
+  String get vocalToneEnergyLow => 'พลังต่ำ';
+
+  @override
+  String get vocalToneEnergySteady => 'พลังสม่ำเสมอ';
+
+  @override
+  String get vocalToneEnergyHigh => 'พลังสูง';
 
   @override
   String get pendingAiProcessingHint => 'ตั้งค่าโมเดล AI เพื่อประมวลผล';
@@ -3335,4 +3416,56 @@ class AppLocalizationsTh extends AppLocalizations {
 
   @override
   String get authorizationTimedOut => 'การอนุญาตหมดเวลา';
+
+  @override
+  String get libraryImportant => 'เอกสารสำคัญ';
+
+  @override
+  String get libraryTopics => 'เรียกดูตามหัวข้อ';
+
+  @override
+  String get libraryOriginals => 'เอกสารต้นฉบับ';
+
+  @override
+  String get libraryImport => 'นำเข้า';
+
+  @override
+  String get libraryPin => 'ปักหมุดที่หน้าแรก';
+
+  @override
+  String get libraryUnpin => 'เลิกปักหมุด';
+
+  @override
+  String get libraryHide => 'ซ่อนจากหน้าแรก';
+
+  @override
+  String get libraryShow => 'แสดงที่หน้าแรก';
+
+  @override
+  String get libraryOpen => 'เปิดเอกสาร';
+
+  @override
+  String get libraryOrganize => 'จัดระเบียบเอกสาร';
+
+  @override
+  String get libraryOrganizeDraft =>
+      'ช่วยจัดระเบียบไฟล์นี้ ถามก่อนว่าต้องการแก้อะไรและแสดงข้อเสนอเพื่อยืนยันก่อนบันทึก';
+
+  @override
+  String libraryDocCount(int count) {
+    return 'ไฟล์ Markdown $count ไฟล์';
+  }
+
+  @override
+  String libraryTaskProgress(int done, int total) {
+    return 'เสร็จแล้ว $done จาก $total';
+  }
+
+  @override
+  String libraryTopicCount(int count) {
+    return 'เอกสาร $count ฉบับ';
+  }
+
+  @override
+  String get libraryMove => 'ย้ายหรือเปลี่ยนชื่อ';
 }

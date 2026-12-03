@@ -234,6 +234,7 @@ class TimelineViewModel extends ChangeNotifier {
 
   Timer? _pollingTimer;
   bool _eventBusSetup = false;
+  bool _disposed = false;
 
   late final Command0<void> load;
 
@@ -450,8 +451,10 @@ class TimelineViewModel extends ChangeNotifier {
     required String label,
     required Future<T> Function() query,
   }) async {
+    if (_disposed) return null;
     try {
-      return await query().timeout(_auxiliaryQueryTimeout);
+      final result = await query().timeout(_auxiliaryQueryTimeout);
+      return _disposed ? null : result;
     } on TimeoutException catch (e, st) {
       _logger.warning('$label timed out', e, st);
     } catch (e, st) {
@@ -460,8 +463,11 @@ class TimelineViewModel extends ChangeNotifier {
     return null;
   }
 
+  bool _isQueuedCard(String status) =>
+      status == 'processing' || status == 'waiting_for_network';
+
   void _startPollingIfNeeded() {
-    final hasProcessing = cards.any((c) => c.status == 'processing');
+    final hasProcessing = cards.any((c) => _isQueuedCard(c.status));
     if (hasProcessing && _pollingTimer == null) {
       _logger.info('Starting polling for processing cards');
       _pollingTimer = Timer.periodic(
@@ -474,7 +480,7 @@ class TimelineViewModel extends ChangeNotifier {
   }
 
   void _checkAndStopPollingIfNeeded() {
-    if (!cards.any((c) => c.status == 'processing') && _pollingTimer != null) {
+    if (!cards.any((c) => _isQueuedCard(c.status)) && _pollingTimer != null) {
       _stopPolling();
     }
   }
@@ -486,7 +492,7 @@ class TimelineViewModel extends ChangeNotifier {
 
   void _pollProcessingCards() {
     final processingIds = cards
-        .where((c) => c.status == 'processing')
+        .where((c) => _isQueuedCard(c.status))
         .map((c) => c.id)
         .toList();
     if (processingIds.isEmpty) {
@@ -511,7 +517,7 @@ class TimelineViewModel extends ChangeNotifier {
   void addCard(TimelineCardModel card) {
     if (isRetiredTimelineCard(card)) return;
     cards = upsertTimelineCardById(cards, card);
-    if (card.status == 'processing') {
+    if (_isQueuedCard(card.status)) {
       _startPollingIfNeeded();
     }
     notifyListeners();
@@ -687,6 +693,9 @@ class TimelineViewModel extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
+    _loadGeneration++;
+    _visibleLoadGeneration = null;
     _tagsRefreshTimer?.cancel();
     _stopPolling();
     if (_eventBusSetup) {

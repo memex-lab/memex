@@ -79,6 +79,8 @@ new issue
 
 ## 测试要求
 
+从[用户功能地图](docs/user-feature-map.zh.md)找到受影响的操作和可观察结果。提交验证证据时注明运行平台，以及用例实际走到的终点。
+
 行为改动应在同一 PR 中提供测试证据。清晰的测试计划是改动的一部分，而不是后续事项。
 
 - 为变更的领域模型、工具类、Repository、Service、任务处理器、Agent、路由决策、数据库行为或非 UI ViewModel 逻辑添加或更新单元测试。
@@ -122,3 +124,5 @@ cd ios && pod install && cd ..
 ## 安全与隐私
 
 不要公开提交可能暴露私人数据、文件、模型凭证、应用锁行为或备份内容的漏洞。请先私下联系维护者。
+
+维护者按[本地 Codex 审查手册](docs/local-pr-review.md)处理待审 PR；出现漏检、误报或测试抖动时按[持续校准流程](docs/review-verification-maintenance.md)更新规则。

@@ -336,6 +336,60 @@ class _HtmlWebViewCardState extends State<HtmlWebViewCard> {
     return html;
   }
 
+  // Keep the author's layout and srcset, including intrinsic-size images.
+  // A width descriptor with the original CSS size preserves intrinsic layout
+  // and lets WebKit select a smaller bitmap even on high-density screens.
+  static const _assetThumbnails = r'''
+<script>
+(() => {
+  for (const img of document.images) {
+    if (img.hasAttribute('srcset') || img.closest('picture')) continue;
+    const original = img.src;
+    if (!original) continue;
+    const url = new URL(original, document.baseURI);
+    if (url.hostname !== '127.0.0.1' || !url.pathname.startsWith('/assets/') ||
+        !url.searchParams.has('token')) continue;
+    const originalSizes = img.getAttribute('sizes');
+    let intrinsicWidth, intrinsicSide, requested, ownedSrcset = '';
+    function resize() {
+      if (img.src !== original || img.srcset !== ownedSrcset) return;
+      if (!intrinsicWidth) {
+        if (!img.complete || !img.naturalWidth) return;
+        intrinsicWidth = img.naturalWidth;
+        intrinsicSide = Math.max(intrinsicWidth, img.naturalHeight);
+      }
+      const rect = img.getBoundingClientRect();
+      const edge = Math.max(rect.width, rect.height) * window.devicePixelRatio;
+      if (!edge) return;
+      const side = Math.min(4096, Math.ceil(edge / 64) * 64);
+      if (side === requested) return;
+      requested = side;
+      if (side === intrinsicSide || (intrinsicSide < 768 && side >= intrinsicSide)) {
+        ownedSrcset = '';
+        img.removeAttribute('srcset');
+        if (originalSizes === null) img.removeAttribute('sizes');
+        else img.sizes = originalSizes;
+        return;
+      }
+      const candidate = new Image();
+      const variant = new URL(original);
+      variant.searchParams.set('previewSide', side);
+      candidate.onload = () => {
+        if (side !== requested || img.src !== original || img.srcset !== ownedSrcset) return;
+        img.sizes = intrinsicWidth + 'px';
+        ownedSrcset = variant.href + ' ' + candidate.naturalWidth + 'w';
+        img.srcset = ownedSrcset;
+      };
+      candidate.src = variant.href;
+    }
+    img.addEventListener('load', resize);
+    if (window.ResizeObserver) new ResizeObserver(resize).observe(img);
+    resize();
+  }
+})();
+</script>
+''';
+
   /// Wraps HTML with necessary scripts and styles
   ///
   /// This method:
@@ -468,6 +522,7 @@ class _HtmlWebViewCardState extends State<HtmlWebViewCard> {
     String extraScript = '',
   }) {
     html = _removeBorderRadius(html);
+    if (html.contains('/assets/')) extraScript = '$_assetThumbnails$extraScript';
     final String pointer = interactive ? 'auto' : 'none !important';
 
     // CSS to disable pointer events and ensure proper sizing

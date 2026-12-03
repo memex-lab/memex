@@ -7,7 +7,10 @@ import 'package:logging/logging.dart';
 import 'package:path/path.dart' as path;
 import 'package:memex/data/services/asset_safety_service.dart';
 import 'package:memex/data/services/whisper_service.dart';
+import 'package:memex/domain/models/local_speech.dart';
 import 'package:memex/domain/models/agent_definitions.dart';
+import 'package:memex/domain/models/vocal_tone.dart';
+import 'package:memex/l10n/app_localizations.dart';
 import 'package:memex/domain/models/llm_config.dart';
 import 'package:memex/utils/logger.dart';
 import 'package:memex/utils/user_storage.dart';
@@ -36,17 +39,42 @@ class SpeechTranscriptionService {
     return UserStorage.getUseLocalSpeechToText();
   }
 
+  Future<void> setUseLocalSpeechToText(bool value) async {
+    await UserStorage.setUseLocalSpeechToText(value);
+    WhisperService.instance.dispose();
+  }
+
+  Future<void> setLocalSpeechEngine(String value) async {
+    await UserStorage.setLocalSpeechEngine(value);
+    WhisperService.instance.dispose();
+  }
+
+  Future<void> setLocalSpeechLanguage(String value) async {
+    await UserStorage.setLocalSpeechLanguage(value);
+    WhisperService.instance.dispose();
+  }
+
   /// Whether the local speech model needs to be downloaded before recording.
   /// Returns false when using cloud model (no local download needed).
+  Future<LocalSpeechPlan> currentPlan() async {
+    return planLocalSpeech(
+      engine: await UserStorage.getLocalSpeechEngine(),
+      language: await UserStorage.getLocalSpeechLanguage(),
+    );
+  }
+
   Future<bool> requiresLocalModelDownload() async {
     if (!await isUsingLocalModel()) return false;
+    if (!(await currentPlan()).supported) return false;
     return !await WhisperService.instance.isModelDownloaded();
   }
 
   /// Whether real-time streaming transcription is available.
-  /// Only supported with the local model.
+  /// Only supported with the local model, and only when that model covers
+  /// the selected language. Otherwise the live pass would invent text.
   Future<bool> supportsStreamingTranscription() async {
     if (!await isUsingLocalModel()) return false;
+    if (!(await currentPlan()).supported) return false;
     return await WhisperService.instance.isModelDownloaded();
   }
 
@@ -94,10 +122,20 @@ class SpeechTranscriptionService {
     return _transcribeSamplesWithCloud(samples);
   }
 
+  Future<void> _rejectUnsupportedLanguage() async {
+    final plan = await currentPlan();
+    if (plan.supported) return;
+    throw UnsupportedLocalSpeechLanguage(
+      engine: plan.engine,
+      language: plan.language,
+    );
+  }
+
   Future<SpeechTranscriptionResult> _transcribeFileLocally(
     String audioPath, {
     bool skipLengthCheck = false,
   }) async {
+    await _rejectUnsupportedLanguage();
     final safety = await _inspectAudioForTranscription(audioPath);
     if (!safety.safeForAnalysis) {
       _logger.warning(
@@ -113,22 +151,103 @@ class SpeechTranscriptionService {
       audioPath,
       skipLengthCheck: skipLengthCheck,
     );
-    return SpeechTranscriptionResult(
-      text: text,
-      usage: null,
-      model: 'sensevoice-local',
-    );
+    return _localResult(text);
   }
 
   Future<SpeechTranscriptionResult> _transcribeSamplesLocally(
     Float32List samples,
   ) async {
-    final text = await WhisperService.instance.transcribeSamples(samples);
+    await _rejectUnsupportedLanguage();
+    final enabled = await UserStorage.getAnalyzeVocalTone();
+    if (!enabled) {
+      final text = await WhisperService.instance.transcribeSamples(samples);
+      return _localResult(text);
+    }
+    final detailed = await WhisperService.instance.transcribeSamplesDetailed(
+      samples,
+    );
+    final localTone = vocalToneFromSenseVoice(
+      emotion: detailed?.emotion ?? '',
+      event: detailed?.event ?? '',
+    );
+    final text = await applyVocalTone(
+      enabled: true,
+      transcript: detailed?.text,
+      localTone: localTone,
+      describeWithCloud: () => _describeTone(_samplesToWavBytes(samples)),
+      format: _formatTone,
+    );
+    return _localResult(text);
+  }
+
+  Future<SpeechTranscriptionResult> _localResult(String? text) async {
+    final plan = await currentPlan();
     return SpeechTranscriptionResult(
       text: text,
       usage: null,
-      model: 'sensevoice-local',
+      model: plan.engine == LocalSpeechEngines.whisperTiny
+          ? 'whisper-tiny-local'
+          : 'sensevoice-local',
     );
+  }
+
+  String _formatTone(VocalTone tone) {
+    final l10n = UserStorage.l10n;
+    return tone.format(
+      moodLabel: _moodLabel(l10n, tone.moodCode),
+      energyLabel: _energyLabel(l10n, tone.energyCode),
+      line: l10n.vocalToneLine,
+    );
+  }
+
+  String _moodLabel(AppLocalizations l10n, String code) {
+    switch (code) {
+      case 'happy':
+        return l10n.vocalToneMoodHappy;
+      case 'sad':
+        return l10n.vocalToneMoodSad;
+      case 'angry':
+        return l10n.vocalToneMoodAngry;
+      case 'calm':
+        return l10n.vocalToneMoodCalm;
+      case 'tense':
+        return l10n.vocalToneMoodTense;
+      case 'displeased':
+        return l10n.vocalToneMoodDispleased;
+      case 'surprised':
+        return l10n.vocalToneMoodSurprised;
+      case 'laughter':
+        return l10n.vocalToneMoodLaughter;
+      case 'crying':
+        return l10n.vocalToneMoodCrying;
+      default:
+        return code;
+    }
+  }
+
+  String _energyLabel(AppLocalizations l10n, String code) {
+    switch (code) {
+      case 'low':
+        return l10n.vocalToneEnergyLow;
+      case 'high':
+        return l10n.vocalToneEnergyHigh;
+      default:
+        return l10n.vocalToneEnergySteady;
+    }
+  }
+
+  Future<VocalTone?> _describeTone(List<int> bytes) async {
+    final resources = await UserStorage.getAgentLLMResources(
+      AgentDefinitions.chatAgent,
+      defaultClientKey: LLMConfig.defaultClientKey,
+    );
+    final response = await resources.client.generate([
+      UserMessage([
+        TextPart(vocalToneCloudPrompt),
+        AudioPart(base64Encode(bytes), 'audio/wav'),
+      ]),
+    ], modelConfig: resources.modelConfig);
+    return parseCloudVocalTone(response.textOutput);
   }
 
   Future<SpeechTranscriptionResult> _transcribeFileWithCloud(
@@ -165,7 +284,21 @@ class SpeechTranscriptionService {
     Float32List samples,
   ) async {
     final bytes = _samplesToWavBytes(samples);
-    return _transcribeAudioBytesWithCloud(bytes, mimeType: 'audio/wav');
+    final result = await _transcribeAudioBytesWithCloud(
+      bytes,
+      mimeType: 'audio/wav',
+    );
+    final text = await applyVocalTone(
+      enabled: await UserStorage.getAnalyzeVocalTone(),
+      transcript: result.text,
+      describeWithCloud: () => _describeTone(bytes),
+      format: _formatTone,
+    );
+    return SpeechTranscriptionResult(
+      text: text,
+      usage: result.usage,
+      model: result.model,
+    );
   }
 
   Future<SpeechTranscriptionResult> _transcribeAudioBytesWithCloud(

@@ -10,6 +10,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get chatThinkingMessage => 'جارٍ التفكير…';
+
   @override
   String get preparingSelectedPhotos => 'جارٍ تجهيز الصور…';
 
@@ -1880,6 +1881,16 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String get invalidModelConfigPlain =>
+      'يمكنك متابعة التسجيل بدون ذكاء اصطناعي. شغّله عندما تريد تنظيم ما تحفظه وتلخيصه.';
+
+  @override
+  String get keepRecording => 'متابعة التسجيل';
+
+  @override
+  String get turnOnAi => 'تشغيل الذكاء الاصطناعي';
+
+  @override
   String get discardChangesTitle => 'مغادرة هذه الصفحة؟';
 
   @override
@@ -1908,6 +1919,9 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get processingStatus => 'قيد المعالجة';
+
+  @override
+  String get waitingForNetworkStatus => 'في انتظار الشبكة';
 
   @override
   String get failedStatus => 'فشل';
@@ -2542,6 +2556,73 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get useLocalSpeechToTextDesc =>
       'عند التفعيل، يتم تفريغ الصوت على الجهاز قبل الإرسال — مفيد للنماذج التي لا تدعم إدخال الصوت. عند التعطيل، يرسل الصوت الأصلي مباشرة إلى النموذج.';
+
+  @override
+  String get localSpeechModelTitle => 'نموذج الكلام';
+
+  @override
+  String get localSpeechModelSenseVoice => 'SenseVoice';
+
+  @override
+  String get localSpeechModelWhisper => 'متعدد اللغات';
+
+  @override
+  String get localSpeechLanguageTitle => 'اللغة المنطوقة';
+
+  @override
+  String get localSpeechLanguageAuto => 'تلقائي';
+
+  @override
+  String get localSpeechLanguageUnsupported =>
+      'هذا النموذج على الجهاز لا يغطي تلك اللغة. متعدد اللغات يشمل الألمانية ولغات أوروبية أخرى. SenseVoice يغطي الصينية والإنجليزية واليابانية والكورية والكانتونية.';
+
+  @override
+  String get analyzeVocalToneTitle => 'تحليل نبرة الصوت';
+
+  @override
+  String get analyzeVocalToneDesc =>
+      'مغلق بشكل افتراضي. عند تشغيله تُضاف ملاحظة قصيرة عن المزاج والطاقة إلى مسودة الصوت قبل الإرسال. نموذج الجهاز يبقى على الجهاز. يذهب الصوت إلى النموذج الذي أعددته فقط عندما لا يملك نموذج الجهاز علامة نبرة.';
+
+  @override
+  String vocalToneLine(String mood, String energy) {
+    return 'نبرة الصوت: $mood، $energy.';
+  }
+
+  @override
+  String get vocalToneMoodHappy => 'سعيد';
+
+  @override
+  String get vocalToneMoodSad => 'حزين';
+
+  @override
+  String get vocalToneMoodAngry => 'غاضب';
+
+  @override
+  String get vocalToneMoodCalm => 'هادئ';
+
+  @override
+  String get vocalToneMoodTense => 'متوتر';
+
+  @override
+  String get vocalToneMoodDispleased => 'مستاء';
+
+  @override
+  String get vocalToneMoodSurprised => 'مندهش';
+
+  @override
+  String get vocalToneMoodLaughter => 'ضحك';
+
+  @override
+  String get vocalToneMoodCrying => 'بكاء';
+
+  @override
+  String get vocalToneEnergyLow => 'طاقة منخفضة';
+
+  @override
+  String get vocalToneEnergySteady => 'طاقة ثابتة';
+
+  @override
+  String get vocalToneEnergyHigh => 'طاقة عالية';
 
   @override
   String get pendingAiProcessingHint =>
@@ -3323,4 +3404,56 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get authorizationTimedOut => 'انتهت صلاحية التفويض';
+
+  @override
+  String get libraryImportant => 'المستندات المهمة';
+
+  @override
+  String get libraryTopics => 'تصفح حسب الموضوع';
+
+  @override
+  String get libraryOriginals => 'المستندات الأصلية';
+
+  @override
+  String get libraryImport => 'استيراد';
+
+  @override
+  String get libraryPin => 'تثبيت في الرئيسية';
+
+  @override
+  String get libraryUnpin => 'إلغاء التثبيت';
+
+  @override
+  String get libraryHide => 'إخفاء من الرئيسية';
+
+  @override
+  String get libraryShow => 'عرض في الرئيسية';
+
+  @override
+  String get libraryOpen => 'فتح المستند';
+
+  @override
+  String get libraryOrganize => 'تنظيم المستند';
+
+  @override
+  String get libraryOrganizeDraft =>
+      'ساعدني في تنظيم هذا الملف. اسألني عما أريد تغييره واعرض التعديلات قبل حفظها.';
+
+  @override
+  String libraryDocCount(int count) {
+    return 'ملفات Markdown: $count';
+  }
+
+  @override
+  String libraryTaskProgress(int done, int total) {
+    return 'اكتمل $done من $total';
+  }
+
+  @override
+  String libraryTopicCount(int count) {
+    return 'المستندات: $count';
+  }
+
+  @override
+  String get libraryMove => 'نقل أو إعادة تسمية';
 }

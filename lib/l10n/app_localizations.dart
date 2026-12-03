@@ -134,6 +134,7 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Thinking…'**
   String get chatThinkingMessage;
+
   /// No description provided for @preparingSelectedPhotos.
   ///
   /// In en, this message translates to:
@@ -3483,6 +3484,24 @@ abstract class AppLocalizations {
   /// **'AI Agent \"{agentId}\" needs a valid model configuration (key: \"{configKey}\") to operate. Please check the model settings.'**
   String invalidModelConfigDetailed(Object agentId, Object configKey);
 
+  /// No description provided for @invalidModelConfigPlain.
+  ///
+  /// In en, this message translates to:
+  /// **'You can keep recording without AI. Turn AI on when you want it to organize and summarize what you save.'**
+  String get invalidModelConfigPlain;
+
+  /// No description provided for @keepRecording.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep recording'**
+  String get keepRecording;
+
+  /// No description provided for @turnOnAi.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on AI'**
+  String get turnOnAi;
+
   /// No description provided for @discardChangesTitle.
   ///
   /// In en, this message translates to:
@@ -3536,6 +3555,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Processing'**
   String get processingStatus;
+
+  /// No description provided for @waitingForNetworkStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for network'**
+  String get waitingForNetworkStatus;
 
   /// No description provided for @failedStatus.
   ///
@@ -4652,6 +4677,132 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'When enabled, audio is transcribed on-device before sending — useful for models that do not support audio input. When disabled, audio is transcribed by your configured cloud model (requires audio input support).'**
   String get useLocalSpeechToTextDesc;
+
+  /// No description provided for @localSpeechModelTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Speech model'**
+  String get localSpeechModelTitle;
+
+  /// No description provided for @localSpeechModelSenseVoice.
+  ///
+  /// In en, this message translates to:
+  /// **'SenseVoice'**
+  String get localSpeechModelSenseVoice;
+
+  /// No description provided for @localSpeechModelWhisper.
+  ///
+  /// In en, this message translates to:
+  /// **'Multilingual'**
+  String get localSpeechModelWhisper;
+
+  /// No description provided for @localSpeechLanguageTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Spoken language'**
+  String get localSpeechLanguageTitle;
+
+  /// No description provided for @localSpeechLanguageAuto.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto'**
+  String get localSpeechLanguageAuto;
+
+  /// No description provided for @localSpeechLanguageUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'This on-device model does not cover that language. Multilingual includes German and other European languages. SenseVoice covers Chinese, English, Japanese, Korean, and Cantonese.'**
+  String get localSpeechLanguageUnsupported;
+
+  /// No description provided for @analyzeVocalToneTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Analyze vocal tone'**
+  String get analyzeVocalToneTitle;
+
+  /// No description provided for @analyzeVocalToneDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Off by default. When on, a short note about mood and energy is added to the voice draft before you send it. An on device model stays on device. Audio goes to your configured model only when that on device model has no tone tag.'**
+  String get analyzeVocalToneDesc;
+
+  /// No description provided for @vocalToneLine.
+  ///
+  /// In en, this message translates to:
+  /// **'Vocal tone: {mood}, {energy}.'**
+  String vocalToneLine(String mood, String energy);
+
+  /// No description provided for @vocalToneMoodHappy.
+  ///
+  /// In en, this message translates to:
+  /// **'happy'**
+  String get vocalToneMoodHappy;
+
+  /// No description provided for @vocalToneMoodSad.
+  ///
+  /// In en, this message translates to:
+  /// **'sad'**
+  String get vocalToneMoodSad;
+
+  /// No description provided for @vocalToneMoodAngry.
+  ///
+  /// In en, this message translates to:
+  /// **'angry'**
+  String get vocalToneMoodAngry;
+
+  /// No description provided for @vocalToneMoodCalm.
+  ///
+  /// In en, this message translates to:
+  /// **'calm'**
+  String get vocalToneMoodCalm;
+
+  /// No description provided for @vocalToneMoodTense.
+  ///
+  /// In en, this message translates to:
+  /// **'tense'**
+  String get vocalToneMoodTense;
+
+  /// No description provided for @vocalToneMoodDispleased.
+  ///
+  /// In en, this message translates to:
+  /// **'displeased'**
+  String get vocalToneMoodDispleased;
+
+  /// No description provided for @vocalToneMoodSurprised.
+  ///
+  /// In en, this message translates to:
+  /// **'surprised'**
+  String get vocalToneMoodSurprised;
+
+  /// No description provided for @vocalToneMoodLaughter.
+  ///
+  /// In en, this message translates to:
+  /// **'laughter'**
+  String get vocalToneMoodLaughter;
+
+  /// No description provided for @vocalToneMoodCrying.
+  ///
+  /// In en, this message translates to:
+  /// **'crying'**
+  String get vocalToneMoodCrying;
+
+  /// No description provided for @vocalToneEnergyLow.
+  ///
+  /// In en, this message translates to:
+  /// **'low energy'**
+  String get vocalToneEnergyLow;
+
+  /// No description provided for @vocalToneEnergySteady.
+  ///
+  /// In en, this message translates to:
+  /// **'steady energy'**
+  String get vocalToneEnergySteady;
+
+  /// No description provided for @vocalToneEnergyHigh.
+  ///
+  /// In en, this message translates to:
+  /// **'high energy'**
+  String get vocalToneEnergyHigh;
 
   /// No description provided for @pendingAiProcessingHint.
   ///
@@ -6020,6 +6171,96 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Authorization timed out'**
   String get authorizationTimedOut;
+
+  /// No description provided for @libraryImportant.
+  ///
+  /// In en, this message translates to:
+  /// **'Important documents'**
+  String get libraryImportant;
+
+  /// No description provided for @libraryTopics.
+  ///
+  /// In en, this message translates to:
+  /// **'Browse by topic'**
+  String get libraryTopics;
+
+  /// No description provided for @libraryOriginals.
+  ///
+  /// In en, this message translates to:
+  /// **'Original documents'**
+  String get libraryOriginals;
+
+  /// No description provided for @libraryImport.
+  ///
+  /// In en, this message translates to:
+  /// **'Import'**
+  String get libraryImport;
+
+  /// No description provided for @libraryPin.
+  ///
+  /// In en, this message translates to:
+  /// **'Pin to home'**
+  String get libraryPin;
+
+  /// No description provided for @libraryUnpin.
+  ///
+  /// In en, this message translates to:
+  /// **'Unpin'**
+  String get libraryUnpin;
+
+  /// No description provided for @libraryHide.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide from home'**
+  String get libraryHide;
+
+  /// No description provided for @libraryShow.
+  ///
+  /// In en, this message translates to:
+  /// **'Show on home again'**
+  String get libraryShow;
+
+  /// No description provided for @libraryOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open document'**
+  String get libraryOpen;
+
+  /// No description provided for @libraryOrganize.
+  ///
+  /// In en, this message translates to:
+  /// **'Organize this document'**
+  String get libraryOrganize;
+
+  /// No description provided for @libraryOrganizeDraft.
+  ///
+  /// In en, this message translates to:
+  /// **'Help me organize the following knowledge file. First ask what I want to change, then show the proposed changes for my confirmation.'**
+  String get libraryOrganizeDraft;
+
+  /// No description provided for @libraryDocCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} Markdown files'**
+  String libraryDocCount(int count);
+
+  /// No description provided for @libraryTaskProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'{done}/{total} complete'**
+  String libraryTaskProgress(int done, int total);
+
+  /// No description provided for @libraryTopicCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} documents'**
+  String libraryTopicCount(int count);
+
+  /// No description provided for @libraryMove.
+  ///
+  /// In en, this message translates to:
+  /// **'Move or rename'**
+  String get libraryMove;
 }
 
 class _AppLocalizationsDelegate

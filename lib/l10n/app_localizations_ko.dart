@@ -10,6 +10,7 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get chatThinkingMessage => '생각 중…';
+
   @override
   String get preparingSelectedPhotos => '사진 준비 중…';
 
@@ -1851,6 +1852,16 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
+  String get invalidModelConfigPlain =>
+      'AI 없이도 기록을 계속할 수 있습니다. 저장한 내용을 정리하고 요약하려면 AI를 켜세요.';
+
+  @override
+  String get keepRecording => '계속 기록';
+
+  @override
+  String get turnOnAi => 'AI 켜기';
+
+  @override
   String get discardChangesTitle => '이 페이지를 떠나시겠습니까?';
 
   @override
@@ -1877,6 +1888,9 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get processingStatus => '처리 중';
+
+  @override
+  String get waitingForNetworkStatus => '네트워크 대기 중';
 
   @override
   String get failedStatus => '실패';
@@ -2501,6 +2515,73 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String get useLocalSpeechToTextDesc =>
       '활성화하면 오디오가 전송 전에 기기에서 텍스트로 변환됩니다. 오디오 입력을 지원하지 않는 모델에 유용합니다. 비활성화하면 원본 오디오가 모델로 직접 전송됩니다.';
+
+  @override
+  String get localSpeechModelTitle => '음성 모델';
+
+  @override
+  String get localSpeechModelSenseVoice => 'SenseVoice';
+
+  @override
+  String get localSpeechModelWhisper => '다국어';
+
+  @override
+  String get localSpeechLanguageTitle => '말한 언어';
+
+  @override
+  String get localSpeechLanguageAuto => '자동';
+
+  @override
+  String get localSpeechLanguageUnsupported =>
+      '이 기기 모델은 그 언어를 다루지 않습니다. 다국어 모델에는 독일어와 다른 유럽 언어가 포함됩니다. SenseVoice는 중국어, 영어, 일본어, 한국어, 광둥어를 다룹니다.';
+
+  @override
+  String get analyzeVocalToneTitle => '목소리 톤 분석';
+
+  @override
+  String get analyzeVocalToneDesc =>
+      '기본값은 꺼짐입니다. 켜면 보내기 전에 기분과 힘에 대한 짧은 메모가 음성 초안에 붙습니다. 기기 모델의 결과는 기기에 남습니다. 기기 모델에 톤 표시가 없을 때만 오디오가 설정한 모델로 갑니다.';
+
+  @override
+  String vocalToneLine(String mood, String energy) {
+    return '목소리 톤: $mood, $energy.';
+  }
+
+  @override
+  String get vocalToneMoodHappy => '기쁨';
+
+  @override
+  String get vocalToneMoodSad => '슬픔';
+
+  @override
+  String get vocalToneMoodAngry => '화남';
+
+  @override
+  String get vocalToneMoodCalm => '차분';
+
+  @override
+  String get vocalToneMoodTense => '긴장';
+
+  @override
+  String get vocalToneMoodDispleased => '불쾌';
+
+  @override
+  String get vocalToneMoodSurprised => '놀람';
+
+  @override
+  String get vocalToneMoodLaughter => '웃음';
+
+  @override
+  String get vocalToneMoodCrying => '울음';
+
+  @override
+  String get vocalToneEnergyLow => '낮은 에너지';
+
+  @override
+  String get vocalToneEnergySteady => '고른 에너지';
+
+  @override
+  String get vocalToneEnergyHigh => '높은 에너지';
 
   @override
   String get pendingAiProcessingHint => '처리할 AI 모델 설정';
@@ -3265,4 +3346,56 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get authorizationTimedOut => '인증 시간이 초과되었습니다';
+
+  @override
+  String get libraryImportant => '중요한 문서';
+
+  @override
+  String get libraryTopics => '주제별로 보기';
+
+  @override
+  String get libraryOriginals => '원본 문서';
+
+  @override
+  String get libraryImport => '가져오기';
+
+  @override
+  String get libraryPin => '홈에 고정';
+
+  @override
+  String get libraryUnpin => '고정 해제';
+
+  @override
+  String get libraryHide => '홈에서 숨기기';
+
+  @override
+  String get libraryShow => '홈에 다시 표시';
+
+  @override
+  String get libraryOpen => '문서 열기';
+
+  @override
+  String get libraryOrganize => '문서 정리';
+
+  @override
+  String get libraryOrganizeDraft =>
+      '이 파일을 정리해 주세요. 원하는 변경 내용을 먼저 묻고 저장 전에 변경안을 보여 주세요.';
+
+  @override
+  String libraryDocCount(int count) {
+    return 'Markdown 파일 $count개';
+  }
+
+  @override
+  String libraryTaskProgress(int done, int total) {
+    return '$total개 중 $done개 완료';
+  }
+
+  @override
+  String libraryTopicCount(int count) {
+    return '문서 $count개';
+  }
+
+  @override
+  String get libraryMove => '이동 또는 이름 변경';
 }

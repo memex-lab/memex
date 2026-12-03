@@ -10,6 +10,7 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get chatThinkingMessage => 'Elaborazione in corso…';
+
   @override
   String get preparingSelectedPhotos => 'Preparazione delle foto…';
 
@@ -1933,6 +1934,16 @@ class AppLocalizationsIt extends AppLocalizations {
   }
 
   @override
+  String get invalidModelConfigPlain =>
+      'Puoi continuare a registrare senza IA. Attiva l\'IA quando vuoi che organizzi e riassuma ciò che salvi.';
+
+  @override
+  String get keepRecording => 'Continua a registrare';
+
+  @override
+  String get turnOnAi => 'Attiva IA';
+
+  @override
   String get discardChangesTitle => 'Lasciare questa pagina?';
 
   @override
@@ -1961,6 +1972,9 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get processingStatus => 'Elaborazione';
+
+  @override
+  String get waitingForNetworkStatus => 'In attesa della rete';
 
   @override
   String get failedStatus => 'Fallito';
@@ -2605,6 +2619,73 @@ class AppLocalizationsIt extends AppLocalizations {
   @override
   String get useLocalSpeechToTextDesc =>
       'Se abilitato, l\'audio viene trascritto sul dispositivo prima dell\'invio, utile per i modelli che non supportano l\'input audio. Quando disabilitato, l\'audio originale viene inviato direttamente al modello.';
+
+  @override
+  String get localSpeechModelTitle => 'Modello vocale';
+
+  @override
+  String get localSpeechModelSenseVoice => 'SenseVoice';
+
+  @override
+  String get localSpeechModelWhisper => 'Multilingue';
+
+  @override
+  String get localSpeechLanguageTitle => 'Lingua parlata';
+
+  @override
+  String get localSpeechLanguageAuto => 'Auto';
+
+  @override
+  String get localSpeechLanguageUnsupported =>
+      'Questo modello sul dispositivo non copre quella lingua. Multilingue include il tedesco e altre lingue europee. SenseVoice copre cinese, inglese, giapponese, coreano e cantonese.';
+
+  @override
+  String get analyzeVocalToneTitle => 'Analizza il tono della voce';
+
+  @override
+  String get analyzeVocalToneDesc =>
+      'Spento per impostazione predefinita. Quando è acceso, una nota breve su umore ed energia viene aggiunta alla bozza vocale prima dell\'invio. Un modello sul dispositivo resta sul dispositivo. L\'audio va al modello configurato solo se quel modello sul dispositivo non ha un segno di tono.';
+
+  @override
+  String vocalToneLine(String mood, String energy) {
+    return 'Tono della voce: $mood, $energy.';
+  }
+
+  @override
+  String get vocalToneMoodHappy => 'felice';
+
+  @override
+  String get vocalToneMoodSad => 'triste';
+
+  @override
+  String get vocalToneMoodAngry => 'arrabbiato';
+
+  @override
+  String get vocalToneMoodCalm => 'calmo';
+
+  @override
+  String get vocalToneMoodTense => 'teso';
+
+  @override
+  String get vocalToneMoodDispleased => 'scontento';
+
+  @override
+  String get vocalToneMoodSurprised => 'sorpreso';
+
+  @override
+  String get vocalToneMoodLaughter => 'risata';
+
+  @override
+  String get vocalToneMoodCrying => 'pianto';
+
+  @override
+  String get vocalToneEnergyLow => 'energia bassa';
+
+  @override
+  String get vocalToneEnergySteady => 'energia stabile';
+
+  @override
+  String get vocalToneEnergyHigh => 'energia alta';
 
   @override
   String get pendingAiProcessingHint => 'Configura il modello AI da elaborare';
@@ -3414,4 +3495,56 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get authorizationTimedOut => 'Autorizzazione scaduta';
+
+  @override
+  String get libraryImportant => 'Documenti importanti';
+
+  @override
+  String get libraryTopics => 'Sfoglia per argomento';
+
+  @override
+  String get libraryOriginals => 'Documenti originali';
+
+  @override
+  String get libraryImport => 'Importa';
+
+  @override
+  String get libraryPin => 'Fissa nella home';
+
+  @override
+  String get libraryUnpin => 'Rimuovi dai fissati';
+
+  @override
+  String get libraryHide => 'Nascondi dalla home';
+
+  @override
+  String get libraryShow => 'Mostra nella home';
+
+  @override
+  String get libraryOpen => 'Apri documento';
+
+  @override
+  String get libraryOrganize => 'Organizza documento';
+
+  @override
+  String get libraryOrganizeDraft =>
+      'Aiutami a organizzare questo file. Chiedimi cosa cambiare e mostrami la proposta da confermare.';
+
+  @override
+  String libraryDocCount(int count) {
+    return '$count file Markdown';
+  }
+
+  @override
+  String libraryTaskProgress(int done, int total) {
+    return '$done di $total completati';
+  }
+
+  @override
+  String libraryTopicCount(int count) {
+    return '$count documenti';
+  }
+
+  @override
+  String get libraryMove => 'Sposta o rinomina';
 }

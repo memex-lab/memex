@@ -10,6 +10,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get chatThinkingMessage => 'Düşünüyor…';
+
   @override
   String get preparingSelectedPhotos => 'Fotoğraflar hazırlanıyor…';
 
@@ -1906,6 +1907,16 @@ class AppLocalizationsTr extends AppLocalizations {
   }
 
   @override
+  String get invalidModelConfigPlain =>
+      'AI olmadan kaydetmeye devam edebilirsiniz. Kaydettiklerinizi düzenleyip özetlemesini istediğinizde AI\'yi açın.';
+
+  @override
+  String get keepRecording => 'Kaydetmeye devam et';
+
+  @override
+  String get turnOnAi => 'AI\'yi aç';
+
+  @override
   String get discardChangesTitle => 'Bu sayfadan ayrılmak mı istiyorsunuz?';
 
   @override
@@ -1934,6 +1945,9 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get processingStatus => 'İşleme';
+
+  @override
+  String get waitingForNetworkStatus => 'Ağ bekleniyor';
 
   @override
   String get failedStatus => 'Arızalı';
@@ -2575,6 +2589,73 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get useLocalSpeechToTextDesc =>
       'Etkinleştirildiğinde, ses gönderilmeden önce cihazda metne dönüştürülür; bu, ses girişini desteklemeyen modeller için kullanışlıdır. Devre dışı bırakıldığında orijinal ses doğrudan modele gönderilir.';
+
+  @override
+  String get localSpeechModelTitle => 'Konuşma modeli';
+
+  @override
+  String get localSpeechModelSenseVoice => 'SenseVoice';
+
+  @override
+  String get localSpeechModelWhisper => 'Çok dilli';
+
+  @override
+  String get localSpeechLanguageTitle => 'Konuşulan dil';
+
+  @override
+  String get localSpeechLanguageAuto => 'Otomatik';
+
+  @override
+  String get localSpeechLanguageUnsupported =>
+      'Cihazdaki bu model o dili kapsamaz. Çok dilli model Almanca ve diğer Avrupa dillerini içerir. SenseVoice Çince, İngilizce, Japonca, Korece ve Kantonca kapsar.';
+
+  @override
+  String get analyzeVocalToneTitle => 'Ses tonunu çözümle';
+
+  @override
+  String get analyzeVocalToneDesc =>
+      'Varsayılan kapalı. Açıkken, göndermeden önce ses taslağına ruh hali ve enerji hakkında kısa bir not eklenir. Cihazdaki model cihazda kalır. Ses, cihaz modelinde ton işareti yoksa yapılandırdığın modele gider.';
+
+  @override
+  String vocalToneLine(String mood, String energy) {
+    return 'Ses tonu: $mood, $energy.';
+  }
+
+  @override
+  String get vocalToneMoodHappy => 'mutlu';
+
+  @override
+  String get vocalToneMoodSad => 'üzgün';
+
+  @override
+  String get vocalToneMoodAngry => 'kızgın';
+
+  @override
+  String get vocalToneMoodCalm => 'sakin';
+
+  @override
+  String get vocalToneMoodTense => 'gergin';
+
+  @override
+  String get vocalToneMoodDispleased => 'hoşnutsuz';
+
+  @override
+  String get vocalToneMoodSurprised => 'şaşkın';
+
+  @override
+  String get vocalToneMoodLaughter => 'gülme';
+
+  @override
+  String get vocalToneMoodCrying => 'ağlama';
+
+  @override
+  String get vocalToneEnergyLow => 'düşük enerji';
+
+  @override
+  String get vocalToneEnergySteady => 'dengeli enerji';
+
+  @override
+  String get vocalToneEnergyHigh => 'yüksek enerji';
 
   @override
   String get pendingAiProcessingHint => 'İşlemek için AI modelini ayarlayın';
@@ -3365,4 +3446,56 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get authorizationTimedOut => 'Yetkilendirme zaman aşımına uğradı';
+
+  @override
+  String get libraryImportant => 'Önemli belgeler';
+
+  @override
+  String get libraryTopics => 'Konulara göz at';
+
+  @override
+  String get libraryOriginals => 'Orijinal belgeler';
+
+  @override
+  String get libraryImport => 'İçe aktar';
+
+  @override
+  String get libraryPin => 'Ana sayfaya sabitle';
+
+  @override
+  String get libraryUnpin => 'Sabitlemeyi kaldır';
+
+  @override
+  String get libraryHide => 'Ana sayfada gizle';
+
+  @override
+  String get libraryShow => 'Ana sayfada göster';
+
+  @override
+  String get libraryOpen => 'Belgeyi aç';
+
+  @override
+  String get libraryOrganize => 'Belgeyi düzenle';
+
+  @override
+  String get libraryOrganizeDraft =>
+      'Bu dosyayı düzenlememe yardım et. Önce neyi değiştirmek istediğimi sor ve kaydetmeden önce öneriyi onayıma sun.';
+
+  @override
+  String libraryDocCount(int count) {
+    return '$count Markdown dosyası';
+  }
+
+  @override
+  String libraryTaskProgress(int done, int total) {
+    return '$total öğeden $done tanesi tamamlandı';
+  }
+
+  @override
+  String libraryTopicCount(int count) {
+    return '$count belge';
+  }
+
+  @override
+  String get libraryMove => 'Taşı veya yeniden adlandır';
 }

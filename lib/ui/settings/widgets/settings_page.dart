@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:memex/config/app_flavor.dart';
+import 'package:memex/ui/app_lock/widgets/app_lock_settings_page.dart';
 import 'package:memex/ui/core/themes/app_colors.dart';
 import 'package:memex/ui/core/widgets/language_picker.dart';
 import 'package:memex/utils/user_storage.dart';
@@ -9,12 +10,12 @@ import 'package:memex/ui/settings/widgets/backup_restore_page.dart';
 import 'package:memex/ui/settings/widgets/data_import_page.dart';
 import 'package:memex/ui/settings/widgets/data_storage_page.dart';
 import 'package:memex/ui/settings/widgets/location_context_settings_page.dart';
+import 'package:memex/data/services/speech_transcription_service.dart';
+import 'package:memex/domain/models/local_speech.dart';
 import 'package:memex/ui/settings/widgets/early_update_settings_card.dart';
+import 'package:memex/ui/settings/widgets/local_speech_settings_card.dart';
+import 'package:memex/ui/settings/widgets/vocal_tone_settings_card.dart';
 import 'package:memex/ui/settings/view_models/data_import_viewmodel.dart';
-import 'package:memex/db/app_database.dart';
-import 'package:memex/data/services/file_system_service.dart';
-import 'package:memex/data/services/local_task_executor.dart';
-import 'package:memex/data/services/event_bus_service.dart';
 import 'package:memex/data/services/comment_settings_service.dart'
     show CommentSettings;
 import 'package:memex/data/repositories/memex_router.dart';
@@ -30,6 +31,9 @@ class SettingsPage extends StatefulWidget {
 class _SettingsPageState extends State<SettingsPage> {
   String _currentLocaleTag = 'en';
   bool _useLocalSpeechToText = true;
+  String _localSpeechEngine = LocalSpeechEngines.senseVoice;
+  String _localSpeechLanguage = localSpeechLanguageAuto;
+  bool _analyzeVocalTone = false;
   CommentSettings _commentSettings = const CommentSettings();
 
   @override
@@ -41,6 +45,9 @@ class _SettingsPageState extends State<SettingsPage> {
   Future<void> _loadSettings() async {
     final locale = await UserStorage.getLocale();
     final useLocalSpeechToText = await UserStorage.getUseLocalSpeechToText();
+    final localSpeechEngine = await UserStorage.getLocalSpeechEngine();
+    final localSpeechLanguage = await UserStorage.getLocalSpeechLanguage();
+    final analyzeVocalTone = await UserStorage.getAnalyzeVocalTone();
     final commentSettings = await MemexRouter().getCommentSettings();
     if (mounted) {
       setState(() {
@@ -48,6 +55,9 @@ class _SettingsPageState extends State<SettingsPage> {
           UserStorage.resolveToSupportedLocale(locale),
         );
         _useLocalSpeechToText = useLocalSpeechToText;
+        _localSpeechEngine = localSpeechEngine;
+        _localSpeechLanguage = localSpeechLanguage;
+        _analyzeVocalTone = analyzeVocalTone;
         _commentSettings = commentSettings;
       });
     }
@@ -78,9 +88,32 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Future<void> _updateUseLocalSpeechToText(bool value) async {
-    await UserStorage.setUseLocalSpeechToText(value);
+    await SpeechTranscriptionService.instance.setUseLocalSpeechToText(value);
     if (mounted) {
       setState(() => _useLocalSpeechToText = value);
+    }
+  }
+
+  Future<void> _updateLocalSpeechEngine(String value) async {
+    await SpeechTranscriptionService.instance.setLocalSpeechEngine(value);
+    if (mounted) {
+      setState(() => _localSpeechEngine = LocalSpeechEngines.normalize(value));
+    }
+  }
+
+  Future<void> _updateLocalSpeechLanguage(String value) async {
+    await SpeechTranscriptionService.instance.setLocalSpeechLanguage(value);
+    if (mounted) {
+      setState(
+        () => _localSpeechLanguage = LocalSpeechLanguages.normalize(value),
+      );
+    }
+  }
+
+  Future<void> _updateAnalyzeVocalTone(bool value) async {
+    await UserStorage.setAnalyzeVocalTone(value);
+    if (mounted) {
+      setState(() => _analyzeVocalTone = value);
     }
   }
 
@@ -175,19 +208,7 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
           ),
           const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-              boxShadow: [
-                BoxShadow(
-                  color: AppColors.textSecondary.withValues(alpha: 0.08),
-                  blurRadius: 16,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-            ),
+          _SwitchCard(
             child: SwitchListTile(
               contentPadding: EdgeInsets.zero,
               secondary: const Icon(
@@ -218,25 +239,24 @@ class _SettingsPageState extends State<SettingsPage> {
               onChanged: _updateUseLocalSpeechToText,
             ),
           ),
+          LocalSpeechSettingsCard(
+            useLocal: _useLocalSpeechToText,
+            engine: _localSpeechEngine,
+            language: _localSpeechLanguage,
+            onEngineChanged: _updateLocalSpeechEngine,
+            onLanguageChanged: _updateLocalSpeechLanguage,
+          ),
+          VocalToneSettingsCard(
+            enabled: _analyzeVocalTone,
+            onChanged: _updateAnalyzeVocalTone,
+          ),
           const SizedBox(height: 16),
           if (Platform.isAndroid && AppFlavor.isEarly) ...[
             EarlyUpdateSettingsCard(),
             const SizedBox(height: 16),
           ],
           // Show Insight Text toggle
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-              boxShadow: [
-                BoxShadow(
-                  color: AppColors.textSecondary.withValues(alpha: 0.08),
-                  blurRadius: 16,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-            ),
+          _SwitchCard(
             child: SwitchListTile(
               contentPadding: EdgeInsets.zero,
               secondary: const Icon(
@@ -269,19 +289,7 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
           const SizedBox(height: 16),
           // Enable Character Comment toggle
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-              boxShadow: [
-                BoxShadow(
-                  color: AppColors.textSecondary.withValues(alpha: 0.08),
-                  blurRadius: 16,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-            ),
+          _SwitchCard(
             child: SwitchListTile(
               contentPadding: EdgeInsets.zero,
               secondary: const Icon(
@@ -663,6 +671,26 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
           ),
           const SizedBox(height: 16),
+          Material(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            child: ListTile(
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16)),
+              contentPadding:
+                  const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+              leading: const Icon(Icons.lock_outline, color: AppColors.primary),
+              title: Text(UserStorage.l10n.appLockSettings),
+              subtitle: Text(UserStorage.l10n.enableAppLockSubtitle),
+              trailing:
+                  const Icon(Icons.chevron_right, color: Color(0xFFCBD5E1)),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                    builder: (_) => const AppLockSettingsPage()),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
           // Privacy Policy
           Material(
             color: Colors.transparent,
@@ -798,8 +826,8 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Future<void> _showDeleteAccountDialog() async {
     final l10n = UserStorage.l10n;
-    final userId = await UserStorage.getUserId() ?? '';
-    if (!mounted) return;
+    final userId = await UserStorage.getUserId();
+    if (!mounted || userId == null || userId.trim().isEmpty) return;
     final controller = TextEditingController();
 
     final confirmed = await showDialog<bool>(
@@ -860,30 +888,8 @@ class _SettingsPageState extends State<SettingsPage> {
 
     // Perform deletion
     try {
-      // 1. Stop background services that use the database
-      await LocalTaskExecutor.instance.stop();
-      await EventBusService.instance.disconnect();
+      await MemexRouter().deleteLocalAccount(userId);
 
-      // 2. Close and delete database
-      if (AppDatabase.isInitialized) {
-        await AppDatabase.instance.close();
-      }
-
-      // 3. Delete workspace files
-      try {
-        final dataRoot = FileSystemService.instance.dataRoot;
-        final dir = Directory(dataRoot);
-        if (await dir.exists()) {
-          await dir.delete(recursive: true);
-        }
-      } catch (_) {
-        // workspace may not exist
-      }
-
-      // 4. Clear all SharedPreferences
-      await UserStorage.clearAllData();
-
-      // 5. Navigate back to home and let RootShell re-check user state
       if (mounted) {
         // Pop settings page first so we're back at the main screen
         Navigator.of(context).popUntil((route) => route.isFirst);
@@ -904,6 +910,31 @@ class _SettingsPageState extends State<SettingsPage> {
       localeTag: _currentLocaleTag,
       onTap: _showLanguagePicker,
       trailingIcon: Icons.chevron_right,
+    );
+  }
+}
+
+class _SwitchCard extends StatelessWidget {
+  const _SwitchCard({required this.child});
+
+  final SwitchListTile child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.textSecondary.withValues(alpha: 0.08),
+            blurRadius: 16,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Material(type: MaterialType.transparency, child: child),
     );
   }
 }

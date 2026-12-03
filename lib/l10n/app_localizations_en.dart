@@ -10,6 +10,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatThinkingMessage => 'Thinking…';
+
   @override
   String get preparingSelectedPhotos => 'Preparing photos…';
 
@@ -1889,6 +1890,16 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get invalidModelConfigPlain =>
+      'You can keep recording without AI. Turn AI on when you want it to organize and summarize what you save.';
+
+  @override
+  String get keepRecording => 'Keep recording';
+
+  @override
+  String get turnOnAi => 'Turn on AI';
+
+  @override
   String get discardChangesTitle => 'Leave this page?';
 
   @override
@@ -1917,6 +1928,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get processingStatus => 'Processing';
+
+  @override
+  String get waitingForNetworkStatus => 'Waiting for network';
 
   @override
   String get failedStatus => 'Failed';
@@ -2555,6 +2569,73 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get useLocalSpeechToTextDesc =>
       'When enabled, audio is transcribed on-device before sending — useful for models that do not support audio input. When disabled, audio is transcribed by your configured cloud model (requires audio input support).';
+
+  @override
+  String get localSpeechModelTitle => 'Speech model';
+
+  @override
+  String get localSpeechModelSenseVoice => 'SenseVoice';
+
+  @override
+  String get localSpeechModelWhisper => 'Multilingual';
+
+  @override
+  String get localSpeechLanguageTitle => 'Spoken language';
+
+  @override
+  String get localSpeechLanguageAuto => 'Auto';
+
+  @override
+  String get localSpeechLanguageUnsupported =>
+      'This on-device model does not cover that language. Multilingual includes German and other European languages. SenseVoice covers Chinese, English, Japanese, Korean, and Cantonese.';
+
+  @override
+  String get analyzeVocalToneTitle => 'Analyze vocal tone';
+
+  @override
+  String get analyzeVocalToneDesc =>
+      'Off by default. When on, a short note about mood and energy is added to the voice draft before you send it. An on device model stays on device. Audio goes to your configured model only when that on device model has no tone tag.';
+
+  @override
+  String vocalToneLine(String mood, String energy) {
+    return 'Vocal tone: $mood, $energy.';
+  }
+
+  @override
+  String get vocalToneMoodHappy => 'happy';
+
+  @override
+  String get vocalToneMoodSad => 'sad';
+
+  @override
+  String get vocalToneMoodAngry => 'angry';
+
+  @override
+  String get vocalToneMoodCalm => 'calm';
+
+  @override
+  String get vocalToneMoodTense => 'tense';
+
+  @override
+  String get vocalToneMoodDispleased => 'displeased';
+
+  @override
+  String get vocalToneMoodSurprised => 'surprised';
+
+  @override
+  String get vocalToneMoodLaughter => 'laughter';
+
+  @override
+  String get vocalToneMoodCrying => 'crying';
+
+  @override
+  String get vocalToneEnergyLow => 'low energy';
+
+  @override
+  String get vocalToneEnergySteady => 'steady energy';
+
+  @override
+  String get vocalToneEnergyHigh => 'high energy';
 
   @override
   String get pendingAiProcessingHint => 'Set up AI model to process';
@@ -3343,4 +3424,56 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get authorizationTimedOut => 'Authorization timed out';
+
+  @override
+  String get libraryImportant => 'Important documents';
+
+  @override
+  String get libraryTopics => 'Browse by topic';
+
+  @override
+  String get libraryOriginals => 'Original documents';
+
+  @override
+  String get libraryImport => 'Import';
+
+  @override
+  String get libraryPin => 'Pin to home';
+
+  @override
+  String get libraryUnpin => 'Unpin';
+
+  @override
+  String get libraryHide => 'Hide from home';
+
+  @override
+  String get libraryShow => 'Show on home again';
+
+  @override
+  String get libraryOpen => 'Open document';
+
+  @override
+  String get libraryOrganize => 'Organize this document';
+
+  @override
+  String get libraryOrganizeDraft =>
+      'Help me organize the following knowledge file. First ask what I want to change, then show the proposed changes for my confirmation.';
+
+  @override
+  String libraryDocCount(int count) {
+    return '$count Markdown files';
+  }
+
+  @override
+  String libraryTaskProgress(int done, int total) {
+    return '$done/$total complete';
+  }
+
+  @override
+  String libraryTopicCount(int count) {
+    return '$count documents';
+  }
+
+  @override
+  String get libraryMove => 'Move or rename';
 }

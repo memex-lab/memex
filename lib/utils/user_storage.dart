@@ -9,6 +9,7 @@ import 'package:logging/logging.dart';
 import 'package:memex/utils/logger.dart';
 import 'package:memex/domain/models/llm_config.dart';
 import 'package:memex/domain/models/agent_config.dart';
+import 'package:memex/domain/models/local_speech.dart';
 import 'package:memex/domain/models/location_context_config.dart';
 import 'package:dart_agent_core/dart_agent_core.dart';
 import 'package:memex/domain/models/agent_definitions.dart';
@@ -38,8 +39,44 @@ enum StorageLocation {
 
 /// User storage: userId persistence and per-user workspace storage preference.
 class UserStorage {
+  static const _libraryPinsPrefix = 'library.pins.';
+  static const _libraryHiddenPrefix = 'library.hidden.';
+  static const _libraryVisitsPrefix = 'library.visits.';
+
+  static Future<List<String>> libraryChoices(String user,
+          {required bool pins}) async =>
+      (await sharedPrefs())
+          .getStringList(_libraryChoicesKey(user, pins: pins)) ??
+      [];
+
+  static Future<void> saveLibraryChoices(String user, List<String> paths,
+      {required bool pins}) async {
+    if (!await (await sharedPrefs())
+        .setStringList(_libraryChoicesKey(user, pins: pins), paths)) {
+      throw StateError('Unable to save library preference');
+    }
+  }
+
+  static String _libraryChoicesKey(String user, {required bool pins}) =>
+      '${pins ? _libraryPinsPrefix : _libraryHiddenPrefix}$user';
+
+  // Bounded local history for ranking documents the user returns to.
+  static Future<List<String>> libraryVisits(String user) async =>
+      (await sharedPrefs()).getStringList('$_libraryVisitsPrefix$user') ?? [];
+
+  static Future<List<String>> recordLibraryVisit(
+      String user, String path) async {
+    final prefs = await sharedPrefs();
+    final key = '$_libraryVisitsPrefix$user';
+    final next = [path, ...?prefs.getStringList(key)].take(40).toList();
+    if (!await prefs.setStringList(key, next)) {
+      throw StateError('Unable to save library visit');
+    }
+    return next;
+  }
+
   static AppLocalizationsExt? _l10n;
-  static const String _keyUserId = 'user_id';
+  static const String userIdPreferenceKey = 'user_id';
   static const String _keyPhotoSuggestionCache = 'photo_suggestion_cache';
   static const String _keyUserAvatar = 'user_avatar';
   static const String _keyLocationContextConfig = 'location_context_config';
@@ -66,6 +103,31 @@ class UserStorage {
       'memex_android_backup_tree_uri_';
   static const String _keyAndroidBackupTreeNamePrefix =
       'memex_android_backup_tree_name_';
+
+  static const _perUserPreferencePrefixes = [
+    _keyLatestSuperAgentHomeSessionIdPrefix,
+    _keyMemexAgentNotificationPermissionPromptedPrefix,
+    _keyStorageLocationPrefix,
+    _keyCustomDataRootPathPrefix,
+    _keyAutoBackupEnabledPrefix,
+    _keyAutoBackupRetentionDaysPrefix,
+    _keyAutoBackupMaxBytesPrefix,
+    _keyLastAutoBackupAtPrefix,
+    _keyLastAutoBackupFingerprintPrefix,
+    _keyAndroidBackupTreeUriPrefix,
+    _keyAndroidBackupTreeNamePrefix,
+    _libraryPinsPrefix,
+    _libraryHiddenPrefix,
+    _libraryVisitsPrefix,
+  ];
+
+  /// With no account ID, every account-scoped preference is excluded.
+  static bool isPreferenceForAnotherUser(String key, String? userId) =>
+      _perUserPreferencePrefixes.any(
+        (prefix) =>
+            key.startsWith(prefix) &&
+            (userId == null || key != '$prefix$userId'),
+      );
 
   static const int defaultAutoBackupRetentionDays = 30;
   static const int autoBackupRetentionForever = -1;
@@ -104,8 +166,8 @@ class UserStorage {
   /// so [SharedPreferences.setMockInitialValues] keeps working, unless
   /// [cachePrefsInTests] is set.
   static Future<SharedPreferences> sharedPrefs() {
-    final useCache = cachePrefsInTests ||
-        !Platform.environment.containsKey('FLUTTER_TEST');
+    final useCache =
+        cachePrefsInTests || !Platform.environment.containsKey('FLUTTER_TEST');
     if (!useCache) {
       return prefsLoader();
     }
@@ -235,7 +297,7 @@ class UserStorage {
   static Future<String?> getUserId() async {
     try {
       final prefs = await sharedPrefs();
-      final userId = prefs.getString(_keyUserId);
+      final userId = prefs.getString(userIdPreferenceKey);
       if (userId == null || userId.trim().isEmpty) return null;
       return userId;
     } catch (e) {
@@ -249,7 +311,9 @@ class UserStorage {
   static Future<void> saveUser(String userId) async {
     try {
       final prefs = await sharedPrefs();
-      await prefs.setString(_keyUserId, userId);
+      if (!await prefs.setString(userIdPreferenceKey, userId)) {
+        throw StateError('Could not save local account');
+      }
     } catch (e) {
       throw Exception(UserStorage.l10n.saveUserInfoFailed(e));
     }
@@ -257,11 +321,10 @@ class UserStorage {
 
   /// Clear user info (used on logout)
   static Future<void> clearUser() async {
-    try {
-      final prefs = await sharedPrefs();
-      await prefs.remove(_keyUserId);
-    } catch (e) {
-      // ignore error
+    final prefs = await sharedPrefs();
+    if (prefs.containsKey(userIdPreferenceKey) &&
+        !await prefs.remove(userIdPreferenceKey)) {
+      throw StateError('Could not clear local account');
     }
   }
 
@@ -503,6 +566,9 @@ class UserStorage {
 
   static const String _keyAgentConfigs = 'agent_configs';
   static const String _keyUseLocalSpeechToText = 'use_local_speech_to_text';
+  static const String _keyLocalSpeechEngine = 'local_speech_engine';
+  static const String _keyLocalSpeechLanguage = 'local_speech_language';
+  static const String _keyAnalyzeVocalTone = 'analyze_vocal_tone';
   static const String _keySuperAgentRunMode = 'super_agent_run_mode';
 
   /// Persisted run mode for the SuperAgent home entry ('auto' | 'confirm' |
@@ -583,6 +649,70 @@ class UserStorage {
       await prefs.setBool(_keyUseLocalSpeechToText, value);
     } catch (e) {
       throw Exception('Failed to save speech preference: $e');
+    }
+  }
+
+  static Future<String> getLocalSpeechEngine() async {
+    try {
+      final prefs = await sharedPrefs();
+      return LocalSpeechEngines.normalize(
+        prefs.getString(_keyLocalSpeechEngine),
+      );
+    } catch (e) {
+      return LocalSpeechEngines.defaultEngine;
+    }
+  }
+
+  static Future<void> setLocalSpeechEngine(String value) async {
+    try {
+      final prefs = await sharedPrefs();
+      await prefs.setString(
+        _keyLocalSpeechEngine,
+        LocalSpeechEngines.normalize(value),
+      );
+    } catch (e) {
+      throw Exception('Failed to save speech engine: $e');
+    }
+  }
+
+  static Future<String> getLocalSpeechLanguage() async {
+    try {
+      final prefs = await sharedPrefs();
+      return LocalSpeechLanguages.normalize(
+        prefs.getString(_keyLocalSpeechLanguage),
+      );
+    } catch (e) {
+      return localSpeechLanguageAuto;
+    }
+  }
+
+  static Future<void> setLocalSpeechLanguage(String value) async {
+    try {
+      final prefs = await sharedPrefs();
+      await prefs.setString(
+        _keyLocalSpeechLanguage,
+        LocalSpeechLanguages.normalize(value),
+      );
+    } catch (e) {
+      throw Exception('Failed to save speech language: $e');
+    }
+  }
+
+  static Future<bool> getAnalyzeVocalTone() async {
+    try {
+      final prefs = await sharedPrefs();
+      return prefs.getBool(_keyAnalyzeVocalTone) ?? false;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  static Future<void> setAnalyzeVocalTone(bool value) async {
+    try {
+      final prefs = await sharedPrefs();
+      await prefs.setBool(_keyAnalyzeVocalTone, value);
+    } catch (e) {
+      throw Exception('Failed to save vocal tone preference: $e');
     }
   }
 
@@ -721,7 +851,10 @@ class UserStorage {
       case LLMConfig.typeGemini:
         final effectiveApiKey = llmConfig.getEffectiveApiKey();
         if (effectiveApiKey.isEmpty) {
-          throw InvalidModelConfigException('LLM API Key is empty');
+          throw InvalidModelConfigException(
+            'LLM API Key is empty',
+            InvalidModelConfigReason.emptyApiKey,
+          );
         }
         client = GeminiClient(
           apiKey: effectiveApiKey,
@@ -731,7 +864,10 @@ class UserStorage {
       case LLMConfig.typeGeminiOauth:
         final accessToken = await GeminiAuthService.getValidAccessToken();
         if (accessToken == null) {
-          throw InvalidModelConfigException('Gemini OAuth not authorized.');
+          throw InvalidModelConfigException(
+            'Gemini OAuth not authorized.',
+            InvalidModelConfigReason.oauth,
+          );
         }
         client = GeminiOAuthClient(
           proxyUrl: proxyUrl,
@@ -740,7 +876,10 @@ class UserStorage {
       case LLMConfig.typeResponses:
         final effectiveApiKey = llmConfig.getEffectiveApiKey();
         if (effectiveApiKey.isEmpty) {
-          throw InvalidModelConfigException('LLM API Key is empty');
+          throw InvalidModelConfigException(
+            'LLM API Key is empty',
+            InvalidModelConfigReason.emptyApiKey,
+          );
         }
         client = ResponsesClient(
           apiKey: effectiveApiKey,
@@ -751,7 +890,10 @@ class UserStorage {
       case LLMConfig.typeChatCompletion:
         final effectiveApiKey = llmConfig.getEffectiveApiKey();
         if (effectiveApiKey.isEmpty) {
-          throw InvalidModelConfigException('LLM API Key is empty');
+          throw InvalidModelConfigException(
+            'LLM API Key is empty',
+            InvalidModelConfigReason.emptyApiKey,
+          );
         }
         client = OpenAIClient(
           apiKey: effectiveApiKey,
@@ -762,7 +904,10 @@ class UserStorage {
       case LLMConfig.typeClaude:
         final effectiveApiKey = llmConfig.getEffectiveApiKey();
         if (effectiveApiKey.isEmpty) {
-          throw InvalidModelConfigException('LLM API Key is empty');
+          throw InvalidModelConfigException(
+            'LLM API Key is empty',
+            InvalidModelConfigReason.emptyApiKey,
+          );
         }
         client = ClaudeClient(
           apiKey: effectiveApiKey,
@@ -793,7 +938,10 @@ class UserStorage {
       case LLMConfig.typeOpenAiOauth:
         final tokens = await OpenAiAuthService.getSavedTokens();
         if (tokens == null) {
-          throw InvalidModelConfigException('OpenAI OAuth not authorized.');
+          throw InvalidModelConfigException(
+            'OpenAI OAuth not authorized.',
+            InvalidModelConfigReason.oauth,
+          );
         }
         client = CodexResponsesClient(
           accessToken: tokens['accessToken'] as String,
@@ -837,7 +985,9 @@ class UserStorage {
         break;
       default:
         throw InvalidModelConfigException(
-            'Unknown LLM type: ${llmConfig.type}');
+          'Unknown LLM type: ${llmConfig.type}',
+          InvalidModelConfigReason.other,
+        );
     }
 
     // Create ModelConfig
@@ -861,12 +1011,21 @@ class UserStorage {
         await getAgentLLMConfig(agentId, defaultClientKey: defaultClientKey);
 
     if (!llmConfig.isValid) {
+      final reason = llmConfig.configurationProblem ??
+          InvalidModelConfigReason.notConfigured;
+      final detail = switch (reason) {
+        InvalidModelConfigReason.emptyApiKey => 'LLM API Key is empty',
+        InvalidModelConfigReason.other when llmConfig.baseUrl.isEmpty =>
+          'LLM base URL is empty',
+        _ => 'The LLM configuration for $agentId is invalid.',
+      };
       EventBusService.instance.emitEvent(InvalidModelConfigMessage(
         agentId: AgentDefinitions.displayNames[agentId] ?? agentId,
         configKey: llmConfig.key,
+        reason: reason,
+        detail: detail,
       ));
-      throw InvalidModelConfigException(
-          'The LLM configuration for $agentId is invalid.');
+      throw InvalidModelConfigException(detail, reason);
     }
 
     return buildLLMResources(llmConfig);
@@ -909,7 +1068,7 @@ class UserStorage {
       final avatar = prefs.getString(_keyUserAvatar);
       if (avatar != null && _isLegacyEmoji(avatar)) {
         // Migrate: replace emoji with user's nickname as seed
-        final userId = prefs.getString(_keyUserId);
+        final userId = prefs.getString(userIdPreferenceKey);
         final seed =
             (userId != null && userId.isNotEmpty) ? userId : defaultAvatarSeed;
         await prefs.setString(_keyUserAvatar, seed);
@@ -1258,13 +1417,20 @@ class UserStorage {
     _logger.info('iCloud migration: complete');
   }
 
-  /// Clear all SharedPreferences data (used for account deletion).
-  static Future<void> clearAllData() async {
-    try {
-      final prefs = await sharedPrefs();
-      await prefs.clear();
-    } catch (e) {
-      _logger.warning('Failed to clear SharedPreferences: $e');
+  /// Reset this installation's settings and keep other accounts' workspace preferences.
+  static Future<void> clearAllData({required String userId}) async {
+    final prefs = await sharedPrefs();
+    for (final key in prefs.getKeys()) {
+      if (key == userIdPreferenceKey ||
+          isPreferenceForAnotherUser(key, userId)) {
+        continue;
+      }
+      if (!await prefs.remove(key)) {
+        throw StateError('Could not reset local settings');
+      }
+    }
+    if (!await prefs.remove(userIdPreferenceKey)) {
+      throw StateError('Could not clear local account');
     }
   }
 

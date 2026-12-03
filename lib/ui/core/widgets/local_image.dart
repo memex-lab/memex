@@ -1,20 +1,19 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:logging/logging.dart';
 import 'package:path/path.dart' as path;
 import 'package:shimmer/shimmer.dart';
-import 'package:memex/data/services/asset_safety_service.dart';
 import 'package:memex/data/services/file_system_service.dart';
 import 'package:memex/data/services/image_preview_cache_service.dart';
 import 'package:memex/utils/logger.dart';
 
 final Logger _logger = getLogger('LocalImage');
 
-/// Decode size for [Image.file]/[Image.network] so Timeline thumbnails do not
-/// upload a full-resolution bitmap to the GPU.
+/// Converts a logical display extent to a bounded thumbnail size in pixels.
 @visibleForTesting
 int? localImageDecodePixels(double? logicalSize, double devicePixelRatio) {
   if (logicalSize == null || !logicalSize.isFinite || logicalSize <= 0) {
@@ -100,10 +99,7 @@ final Uint8List _transparentPng = Uint8List.fromList(const [
 /// - If URL starts with http://127.0.0.1, parse as local file path and use Image.file
 /// - If URL does not start with http (local path), use Image.file
 /// - else use Image.network for remote images
-class LocalImage extends StatefulWidget {
-  static const AssetSafetyConfig previewSourceSafetyConfig =
-      ImagePreviewCacheService.previewSourceSafetyConfig;
-
+class LocalImage extends StatelessWidget {
   /// Image URL
   final String url;
 
@@ -237,7 +233,9 @@ class LocalImage extends StatefulWidget {
   }
 
   /// Get ImageProvider (for DecorationImage, CircleAvatar, etc.)
-  static ImageProvider provider(String url, {Duration? timeout}) {
+  static ImageProvider provider(String url,
+      {Duration? timeout,
+      int maxSide = ImagePreviewCacheService.maxPreviewSide}) {
     // try parse local file path (from http://127.0.0.1 URL)
     final localFilePath = _parseLocalFilePath(url);
 
@@ -246,7 +244,7 @@ class LocalImage extends StatefulWidget {
 
     if (isLocalFile) {
       final filePath = localFilePath ?? url;
-      return SafeLocalFileImage(File(filePath));
+      return SafeLocalFileImage(File(filePath), maxSide: maxSide);
     } else {
       return TimeoutNetworkImage(
         url,
@@ -256,7 +254,20 @@ class LocalImage extends StatefulWidget {
   }
 
   @override
-  State<LocalImage> createState() => _LocalImageState();
+  Widget build(BuildContext context) {
+    final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1;
+    return LayoutBuilder(builder: (context, constraints) {
+      final w = constraints.constrainWidth(width ?? double.infinity);
+      final h = constraints.constrainHeight(height ?? double.infinity);
+      final side = math.max(cacheWidth ?? localImageDecodePixels(w, dpr) ?? 0,
+          cacheHeight ?? localImageDecodePixels(h, dpr) ?? 0);
+      // Nearby layouts (including intermediate animation frames) reuse a file.
+      final pixels = side == 0
+          ? ImagePreviewCacheService.maxPreviewSide
+          : ImagePreviewCacheService.displayBucket(side);
+      return _LocalImageView(options: this, pixels: pixels);
+    });
+  }
 
   /// Extract width/height from URL in _1920x1080 format; ignore suffix like _max768.jpg
   static Size? extractDimensionsFromUrl(String url) {
@@ -274,7 +285,17 @@ class LocalImage extends StatefulWidget {
   }
 }
 
-class _LocalImageState extends State<LocalImage> {
+class _LocalImageView extends StatefulWidget {
+  const _LocalImageView({required this.options, required this.pixels});
+  final LocalImage options;
+  final int pixels;
+
+  @override
+  State<_LocalImageView> createState() => _LocalImageState();
+}
+
+class _LocalImageState extends State<_LocalImageView> {
+  LocalImage get options => widget.options;
   File? _imageFile;
   bool _isLoading = true; // preload state for local images only
   int _loadGeneration = 0;
@@ -288,10 +309,11 @@ class _LocalImageState extends State<LocalImage> {
   }
 
   @override
-  void didUpdateWidget(covariant LocalImage oldWidget) {
+  void didUpdateWidget(covariant _LocalImageView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.url != widget.url ||
-        oldWidget.previewCacheService != widget.previewCacheService) {
+    if (oldWidget.pixels != widget.pixels ||
+        oldWidget.options.url != options.url ||
+        oldWidget.options.previewCacheService != options.previewCacheService) {
       _loadImage();
     }
   }
@@ -301,12 +323,12 @@ class _LocalImageState extends State<LocalImage> {
     final generation = ++_loadGeneration;
     bool isCurrent() => mounted && generation == _loadGeneration;
     setState(() {
-      _isLoading = _imageFile == null || !widget.gaplessPlayback;
+      _isLoading = _imageFile == null || !options.gaplessPlayback;
       _previewUnavailable = false;
       _previewUnavailableReason = null;
     });
 
-    if (widget.url.isEmpty) {
+    if (options.url.isEmpty) {
       if (isCurrent()) {
         setState(() {
           _imageFile = null;
@@ -318,15 +340,17 @@ class _LocalImageState extends State<LocalImage> {
       return;
     }
 
-    final localFilePath = LocalImage._parseLocalFilePath(widget.url);
-    final isLocalFile = localFilePath != null || !widget.url.startsWith('http');
-    final originalPath = localFilePath ?? widget.url;
+    final localFilePath = LocalImage._parseLocalFilePath(options.url);
+    final isLocalFile =
+        localFilePath != null || !options.url.startsWith('http');
+    final originalPath = localFilePath ?? options.url;
 
     try {
-      final preview = await (widget.previewCacheService ??
+      final preview = await (options.previewCacheService ??
               ImagePreviewCacheService.instance)
           .getOrCreatePreview(
         source: originalPath,
+        maxSide: widget.pixels,
         isLocalFile: isLocalFile,
       );
 
@@ -367,19 +391,19 @@ class _LocalImageState extends State<LocalImage> {
       baseColor: Colors.grey[300]!,
       highlightColor: Colors.grey[100]!,
       child: Container(
-        width: widget.width ?? double.infinity,
-        height: widget.height ?? double.infinity,
+        width: options.width ?? double.infinity,
+        height: options.height ?? double.infinity,
         color: Colors.white,
       ),
     );
 
     // if width/height specified, return as-is (externally constrained)
-    if (widget.width != null && widget.height != null) {
+    if (options.width != null && options.height != null) {
       return skeleton;
     }
 
     // try infer aspect ratio from filename
-    final Size? dims = LocalImage.extractDimensionsFromUrl(widget.url);
+    final Size? dims = LocalImage.extractDimensionsFromUrl(options.url);
     if (dims != null && dims.height > 0) {
       return AspectRatio(
         aspectRatio: dims.width / dims.height,
@@ -391,8 +415,8 @@ class _LocalImageState extends State<LocalImage> {
   }
 
   Widget _buildPreviewUnavailable() {
-    if (widget.errorBuilder != null) {
-      return widget.errorBuilder!(
+    if (options.errorBuilder != null) {
+      return options.errorBuilder!(
         context,
         Exception(_previewUnavailableReason ?? 'Image preview unavailable'),
         StackTrace.current,
@@ -400,8 +424,8 @@ class _LocalImageState extends State<LocalImage> {
     }
 
     return Container(
-      width: widget.width ?? double.infinity,
-      height: widget.height ?? double.infinity,
+      width: options.width ?? double.infinity,
+      height: options.height ?? double.infinity,
       color: Colors.grey[100],
       alignment: Alignment.center,
       child: Icon(
@@ -414,7 +438,7 @@ class _LocalImageState extends State<LocalImage> {
 
   /// Wrap user frameBuilder or provide default skeleton
   Widget Function(BuildContext, Widget, int?, bool)? _getFrameBuilder() {
-    if (widget.frameBuilder != null) return widget.frameBuilder;
+    if (options.frameBuilder != null) return options.frameBuilder;
 
     // default: show skeleton until first frame loaded
     return (
@@ -432,9 +456,9 @@ class _LocalImageState extends State<LocalImage> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.url.isEmpty) {
-      if (widget.errorBuilder != null) {
-        return widget.errorBuilder!(
+    if (options.url.isEmpty) {
+      if (options.errorBuilder != null) {
+        return options.errorBuilder!(
           context,
           Exception('Image url is empty'),
           StackTrace.current,
@@ -452,70 +476,32 @@ class _LocalImageState extends State<LocalImage> {
       return _buildPreviewUnavailable();
     }
 
-    // local file mode
-    if (_imageFile != null) {
-      final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1;
-      return Image.file(
-        _imageFile!,
-        fit: widget.fit,
-        width: widget.width,
-        height: widget.height,
-        alignment: widget.alignment,
-        repeat: widget.repeat,
-        centerSlice: widget.centerSlice,
-        matchTextDirection: widget.matchTextDirection,
-        gaplessPlayback: widget.gaplessPlayback,
-        isAntiAlias: widget.isAntiAlias,
-        filterQuality: widget.filterQuality,
-        errorBuilder: (context, error, stackTrace) {
-          _logger.severe(
-            'Image.file failed to load local image: ${_imageFile!.path} - error: $error',
-            error,
-            stackTrace,
-          );
-          if (widget.errorBuilder != null) {
-            return widget.errorBuilder!(context, error, stackTrace);
-          }
-          return const Center(
-            child: Icon(Icons.broken_image, color: Colors.grey),
-          );
-        },
-        frameBuilder: _getFrameBuilder(),
-        semanticLabel: widget.semanticLabel,
-        excludeFromSemantics: widget.excludeFromSemantics,
-        cacheWidth:
-            widget.cacheWidth ?? localImageDecodePixels(widget.width, dpr),
-        cacheHeight:
-            widget.cacheHeight ?? localImageDecodePixels(widget.height, dpr),
-        color: widget.color,
-        colorBlendMode: widget.colorBlendMode,
-      );
-    }
-
-    // network image mode
-    final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1;
-    return Image.network(
-      widget.url,
-      fit: widget.fit,
-      width: widget.width,
-      height: widget.height,
-      alignment: widget.alignment,
-      repeat: widget.repeat,
-      centerSlice: widget.centerSlice,
-      matchTextDirection: widget.matchTextDirection,
-      gaplessPlayback: widget.gaplessPlayback,
-      isAntiAlias: widget.isAntiAlias,
-      filterQuality: widget.filterQuality,
-      errorBuilder: widget.errorBuilder,
+    final file = _imageFile!;
+    // The disk thumbnail already bounds the decode. A second resize to the
+    // widget box can discard pixels that BoxFit.cover needs when it crops.
+    return Image(
+      image: FileImage(file),
+      fit: options.fit,
+      width: options.width,
+      height: options.height,
+      alignment: options.alignment,
+      repeat: options.repeat,
+      centerSlice: options.centerSlice,
+      matchTextDirection: options.matchTextDirection,
+      gaplessPlayback: options.gaplessPlayback,
+      isAntiAlias: options.isAntiAlias,
+      filterQuality: options.filterQuality,
+      errorBuilder: (context, error, stackTrace) {
+        _logger.severe(
+            'Failed to load image preview: ${file.path}', error, stackTrace);
+        return options.errorBuilder?.call(context, error, stackTrace) ??
+            const Center(child: Icon(Icons.broken_image, color: Colors.grey));
+      },
       frameBuilder: _getFrameBuilder(),
-      semanticLabel: widget.semanticLabel,
-      excludeFromSemantics: widget.excludeFromSemantics,
-      cacheWidth:
-          widget.cacheWidth ?? localImageDecodePixels(widget.width, dpr),
-      cacheHeight:
-          widget.cacheHeight ?? localImageDecodePixels(widget.height, dpr),
-      color: widget.color,
-      colorBlendMode: widget.colorBlendMode,
+      semanticLabel: options.semanticLabel,
+      excludeFromSemantics: options.excludeFromSemantics,
+      color: options.color,
+      colorBlendMode: options.colorBlendMode,
     );
   }
 }
@@ -523,7 +509,9 @@ class _LocalImageState extends State<LocalImage> {
 /// Defers local file inspection until resolution, without synchronous disk reads
 /// during widget build. Unsafe/missing files retain the transparent placeholder.
 class SafeLocalFileImage extends ImageProvider<SafeLocalFileImage> {
-  const SafeLocalFileImage(this.file);
+  const SafeLocalFileImage(this.file,
+      {this.maxSide = ImagePreviewCacheService.maxPreviewSide});
+  final int maxSide;
   final File file;
 
   @override
@@ -537,18 +525,24 @@ class SafeLocalFileImage extends ImageProvider<SafeLocalFileImage> {
           codec: _load(decode), scale: 1, debugLabel: file.path);
 
   Future<ui.Codec> _load(ImageDecoderCallback decode) async {
-    final safety = await AssetSafetyService.instance.inspectFile(file.path);
-    final buffer = safety.safeForPreview
-        ? await ui.ImmutableBuffer.fromFilePath(file.path)
-        : await ui.ImmutableBuffer.fromUint8List(_transparentPng);
-    return decode(buffer);
+    try {
+      final preview = await ImagePreviewCacheService.instance
+          .getOrCreatePreview(
+              source: file.path, isLocalFile: true, maxSide: maxSide);
+      return await decode(
+          await ui.ImmutableBuffer.fromFilePath(preview.file.path));
+    } on ImagePreviewUnavailable {
+      return decode(await ui.ImmutableBuffer.fromUint8List(_transparentPng));
+    }
   }
 
   @override
   bool operator ==(Object other) =>
-      other is SafeLocalFileImage && other.file.path == file.path;
+      other is SafeLocalFileImage &&
+      other.file.path == file.path &&
+      other.maxSide == maxSide;
   @override
-  int get hashCode => Object.hash(SafeLocalFileImage, file.path);
+  int get hashCode => Object.hash(SafeLocalFileImage, file.path, maxSide);
 }
 
 /// Remote [ImageProvider] with a download timeout so a bad URL cannot hang

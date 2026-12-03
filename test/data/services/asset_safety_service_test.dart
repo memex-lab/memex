@@ -121,6 +121,20 @@ void main() {
     expect(report.reason, contains('dimensions are unavailable'));
   });
 
+  test('a stricter analysis byte limit applies before HEIC metadata lookup',
+      () async {
+    final report = await AssetSafetyService.instance.inspectFile(
+      'test/fixtures/portrait.heic',
+      config: const AssetSafetyConfig(maxImageBytesForAnalysis: 64),
+    );
+    expect(report.hasDimensions, isFalse);
+    expect(report.safeForPreview, isTrue);
+    expect(report.safeForAnalysis, isFalse);
+    expect(report.safeForOcr, isFalse);
+    expect(report.safeForInlineBase64, isFalse);
+    expect(report.reason, contains('analysis limit'));
+  });
+
   test('marks small audio safe for analysis and inline agent use', () async {
     final audio = File('${tempDir.path}/audio_20260602_ts_1_no_1_60.m4a');
     await audio.create();

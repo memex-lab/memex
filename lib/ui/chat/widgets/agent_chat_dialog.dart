@@ -2287,17 +2287,7 @@ class _AgentChatDialogState extends State<AgentChatDialog>
                     padding: const EdgeInsetsDirectional.only(end: 6),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(8),
-                      child: SizedBox(
-                        width: 46,
-                        height: 46,
-                        child: AssetEntityImage(
-                          photo.entity,
-                          fit: BoxFit.cover,
-                          isOriginal: false,
-                          thumbnailSize: const ThumbnailSize.square(120),
-                          thumbnailFormat: ThumbnailFormat.jpeg,
-                        ),
-                      ),
+                      child: _suggestionThumbnail(photo, 46),
                     ),
                   ),
                 ),
@@ -2696,19 +2686,43 @@ class _AgentChatDialogState extends State<AgentChatDialog>
     );
   }
 
+  Widget _suggestionThumbnail(EnhancedPhoto photo, double size) {
+    return AssetEntityImage(
+      photo.entity,
+      width: size,
+      height: size,
+      fit: BoxFit.cover,
+      isOriginal: false,
+      thumbnailSize: const ThumbnailSize.square(120),
+      thumbnailFormat: ThumbnailFormat.jpeg,
+      errorBuilder: (_, __, ___) => LocalImage(
+        url: photo.xFile.path,
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+      ),
+    );
+  }
+
   Widget _buildSelectedImageThumb(int index) {
     final image = _selectedImages[index];
+    final suggestion = _photoSuggestionClusters
+        .expand((cluster) => cluster)
+        .where((photo) => photo.xFile.path == image.path)
+        .firstOrNull;
     return Stack(
       clipBehavior: Clip.none,
       children: [
         ClipRRect(
           borderRadius: BorderRadius.circular(14),
-          child: LocalImage(
-            url: image.path,
-            width: 72,
-            height: 72,
-            fit: BoxFit.cover,
-          ),
+          child: suggestion == null
+              ? LocalImage(
+                  url: image.path,
+                  width: 72,
+                  height: 72,
+                  fit: BoxFit.cover,
+                )
+              : _suggestionThumbnail(suggestion, 72),
         ),
         Positioned(
           top: -6,

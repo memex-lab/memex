@@ -10,6 +10,7 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get chatThinkingMessage => 'Đang suy nghĩ…';
+
   @override
   String get preparingSelectedPhotos => 'Đang chuẩn bị ảnh…';
 
@@ -1885,6 +1886,16 @@ class AppLocalizationsVi extends AppLocalizations {
   }
 
   @override
+  String get invalidModelConfigPlain =>
+      'Bạn vẫn có thể ghi lại mà không cần AI. Bật AI khi bạn muốn nó sắp xếp và tóm tắt những gì đã lưu.';
+
+  @override
+  String get keepRecording => 'Tiếp tục ghi';
+
+  @override
+  String get turnOnAi => 'Bật AI';
+
+  @override
   String get discardChangesTitle => 'Rời trang này?';
 
   @override
@@ -1913,6 +1924,9 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get processingStatus => 'Đang xử lý';
+
+  @override
+  String get waitingForNetworkStatus => 'Đang chờ mạng';
 
   @override
   String get failedStatus => 'Thất bại';
@@ -2549,6 +2563,73 @@ class AppLocalizationsVi extends AppLocalizations {
   @override
   String get useLocalSpeechToTextDesc =>
       'Khi bật, âm thanh được chuyển thành văn bản trên thiết bị trước khi gửi — hữu ích cho mô hình không hỗ trợ đầu vào âm thanh. Khi tắt, âm thanh gốc được gửi trực tiếp tới mô hình.';
+
+  @override
+  String get localSpeechModelTitle => 'Mô hình giọng nói';
+
+  @override
+  String get localSpeechModelSenseVoice => 'SenseVoice';
+
+  @override
+  String get localSpeechModelWhisper => 'Đa ngôn ngữ';
+
+  @override
+  String get localSpeechLanguageTitle => 'Ngôn ngữ nói';
+
+  @override
+  String get localSpeechLanguageAuto => 'Tự động';
+
+  @override
+  String get localSpeechLanguageUnsupported =>
+      'Mô hình trên máy này không phủ ngôn ngữ đó. Đa ngôn ngữ gồm tiếng Đức và các ngôn ngữ châu Âu khác. SenseVoice phủ tiếng Trung, Anh, Nhật, Hàn và Quảng Đông.';
+
+  @override
+  String get analyzeVocalToneTitle => 'Phân tích giọng';
+
+  @override
+  String get analyzeVocalToneDesc =>
+      'Mặc định tắt. Khi bật, một câu ngắn về tâm trạng và năng lượng được thêm vào bản nháp giọng trước khi gửi. Mô hình trên máy ở lại trên máy. Âm thanh chỉ được gửi tới mô hình đã cấu hình khi mô hình trên máy không có dấu giọng.';
+
+  @override
+  String vocalToneLine(String mood, String energy) {
+    return 'Giọng: $mood, $energy.';
+  }
+
+  @override
+  String get vocalToneMoodHappy => 'vui';
+
+  @override
+  String get vocalToneMoodSad => 'buồn';
+
+  @override
+  String get vocalToneMoodAngry => 'tức';
+
+  @override
+  String get vocalToneMoodCalm => 'bình tĩnh';
+
+  @override
+  String get vocalToneMoodTense => 'căng';
+
+  @override
+  String get vocalToneMoodDispleased => 'không hài lòng';
+
+  @override
+  String get vocalToneMoodSurprised => 'ngạc nhiên';
+
+  @override
+  String get vocalToneMoodLaughter => 'cười';
+
+  @override
+  String get vocalToneMoodCrying => 'khóc';
+
+  @override
+  String get vocalToneEnergyLow => 'năng lượng thấp';
+
+  @override
+  String get vocalToneEnergySteady => 'năng lượng đều';
+
+  @override
+  String get vocalToneEnergyHigh => 'năng lượng cao';
 
   @override
   String get pendingAiProcessingHint => 'Thiết lập mô hình AI để xử lý';
@@ -3334,4 +3415,56 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get authorizationTimedOut => 'Ủy quyền đã hết hạn';
+
+  @override
+  String get libraryImportant => 'Tài liệu quan trọng';
+
+  @override
+  String get libraryTopics => 'Duyệt theo chủ đề';
+
+  @override
+  String get libraryOriginals => 'Tài liệu gốc';
+
+  @override
+  String get libraryImport => 'Nhập';
+
+  @override
+  String get libraryPin => 'Ghim vào trang chủ';
+
+  @override
+  String get libraryUnpin => 'Bỏ ghim';
+
+  @override
+  String get libraryHide => 'Ẩn khỏi trang chủ';
+
+  @override
+  String get libraryShow => 'Hiện trên trang chủ';
+
+  @override
+  String get libraryOpen => 'Mở tài liệu';
+
+  @override
+  String get libraryOrganize => 'Sắp xếp tài liệu';
+
+  @override
+  String get libraryOrganizeDraft =>
+      'Giúp tôi sắp xếp tệp này. Hãy hỏi tôi muốn thay đổi gì và cho tôi xem đề xuất để xác nhận trước khi lưu.';
+
+  @override
+  String libraryDocCount(int count) {
+    return '$count tệp Markdown';
+  }
+
+  @override
+  String libraryTaskProgress(int done, int total) {
+    return 'Hoàn thành $done/$total';
+  }
+
+  @override
+  String libraryTopicCount(int count) {
+    return '$count tài liệu';
+  }
+
+  @override
+  String get libraryMove => 'Di chuyển hoặc đổi tên';
 }

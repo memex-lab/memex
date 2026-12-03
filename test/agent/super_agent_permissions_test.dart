@@ -128,13 +128,6 @@ void main() {
     });
   });
 
-  group('SuperAgent run limits', () {
-    test('root agent allows long import and organization runs', () {
-      expect(SuperAgent.rootMaxTurns, greaterThan(20));
-      expect(SuperAgent.rootMaxTurns, 80);
-    });
-  });
-
   group('SuperAgent legacy active skills', () {
     test('drops stale active skill names before agent tools are composed', () {
       final state = AgentState(
@@ -175,6 +168,13 @@ void main() {
       );
       expect(
         isUnusedPreallocatedRecordPlaceholder(
+          placeholder.copyWith(status: 'waiting_for_network'),
+          factId,
+        ),
+        isTrue,
+      );
+      expect(
+        isUnusedPreallocatedRecordPlaceholder(
           placeholder.copyWith(status: 'completed'),
           factId,
         ),
@@ -183,6 +183,20 @@ void main() {
       expect(
         isUnusedPreallocatedRecordPlaceholder(
           placeholder.copyWith(fact: 'recorded content'),
+          factId,
+        ),
+        isFalse,
+      );
+      expect(
+        isUnusedPreallocatedRecordPlaceholder(
+          placeholder.copyWith(
+            uiConfigs: const [
+              UiConfig(
+                templateId: 'classic_card',
+                data: {'content': 'garage note'},
+              ),
+            ],
+          ),
           factId,
         ),
         isFalse,

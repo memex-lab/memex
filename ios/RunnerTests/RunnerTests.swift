@@ -1,14 +1,33 @@
 import Flutter
 import UIKit
 import XCTest
+import ImageIO
+import UniformTypeIdentifiers
 import PhotosUI
 @testable import Runner
 
 class RunnerTests: XCTestCase {
 
-  func testExample() {
-    // If you add code to the Runner application, consider adding tests here.
-    // See https://developer.apple.com/documentation/xctest for more information about using XCTest.
+  func testPhotoThumbnailAppliesOrientationAndBoundsTheLongEdge() throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let original = dir.appendingPathComponent("camera.jpg")
+    let preview = dir.appendingPathComponent("cache.thumb")
+    let context = try XCTUnwrap(CGContext(data: nil, width: 160, height: 120, bitsPerComponent: 8,
+                                          bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                          bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+    let pixels = try XCTUnwrap(context.makeImage())
+    let dest = try XCTUnwrap(CGImageDestinationCreateWithURL(original as CFURL, UTType.jpeg.identifier as CFString, 1, nil))
+    CGImageDestinationAddImage(dest, pixels, [kCGImagePropertyOrientation: 6] as CFDictionary)
+    XCTAssertTrue(CGImageDestinationFinalize(dest))
+    let originalBytes = try Data(contentsOf: original)
+    XCTAssertTrue(ImageThumbnailChannelHandler.create(from: original, to: preview, maxSide: 64, quality: 0.8))
+    let src = try XCTUnwrap(CGImageSourceCreateWithURL(preview as CFURL, nil))
+    let result = try XCTUnwrap(CGImageSourceCreateImageAtIndex(src, 0, nil))
+    XCTAssertEqual(result.width, 48)
+    XCTAssertEqual(result.height, 64)
+    XCTAssertEqual(try Data(contentsOf: original), originalBytes)
   }
 
   @MainActor

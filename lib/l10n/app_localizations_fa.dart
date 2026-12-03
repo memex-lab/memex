@@ -10,6 +10,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get chatThinkingMessage => 'در حال فکر کردن…';
+
   @override
   String get preparingSelectedPhotos => 'در حال آماده‌سازی عکس‌ها…';
 
@@ -1894,6 +1895,16 @@ class AppLocalizationsFa extends AppLocalizations {
   }
 
   @override
+  String get invalidModelConfigPlain =>
+      'بدون هوش مصنوعی هم می‌توانید ثبت را ادامه دهید. وقتی خواستید نوشته‌ها مرتب و خلاصه شوند، هوش مصنوعی را روشن کنید.';
+
+  @override
+  String get keepRecording => 'ادامه ثبت';
+
+  @override
+  String get turnOnAi => 'روشن کردن هوش مصنوعی';
+
+  @override
   String get discardChangesTitle => 'این صفحه را ترک می‌کنید؟';
 
   @override
@@ -1922,6 +1933,9 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get processingStatus => 'در حال پردازش';
+
+  @override
+  String get waitingForNetworkStatus => 'در انتظار شبکه';
 
   @override
   String get failedStatus => 'ناموفق';
@@ -2558,6 +2572,73 @@ class AppLocalizationsFa extends AppLocalizations {
   @override
   String get useLocalSpeechToTextDesc =>
       'در صورت فعال بودن، صدا قبل از ارسال روی دستگاه رونویسی می‌شود — برای مدل‌هایی که ورودی صوتی را پشتیبانی نمی‌کنند مفید است. در صورت غیرفعال بودن، صدای اصلی مستقیماً به مدل ارسال می‌شود.';
+
+  @override
+  String get localSpeechModelTitle => 'مدل گفتار';
+
+  @override
+  String get localSpeechModelSenseVoice => 'SenseVoice';
+
+  @override
+  String get localSpeechModelWhisper => 'چندزبانه';
+
+  @override
+  String get localSpeechLanguageTitle => 'زبان گفتار';
+
+  @override
+  String get localSpeechLanguageAuto => 'خودکار';
+
+  @override
+  String get localSpeechLanguageUnsupported =>
+      'این مدل روی دستگاه آن زبان را پوشش نمی‌دهد. مدل چندزبانه آلمانی و زبان‌های اروپایی دیگر را دارد. SenseVoice چینی، انگلیسی، ژاپنی، کره‌ای و کانتونی را پوشش می‌دهد.';
+
+  @override
+  String get analyzeVocalToneTitle => 'تحلیل لحن صدا';
+
+  @override
+  String get analyzeVocalToneDesc =>
+      'پیش‌فرض خاموش است. وقتی روشن باشد، پیش از ارسال یک جمله کوتاه درباره حال و انرژی به پیش‌نویس صدا اضافه می‌شود. نتیجه مدل روی دستگاه روی دستگاه می‌ماند. صدا فقط وقتی به مدل تنظیم‌شده می‌رود که مدل روی دستگاه نشانه‌ای از لحن نداشته باشد.';
+
+  @override
+  String vocalToneLine(String mood, String energy) {
+    return 'لحن صدا: $mood، $energy.';
+  }
+
+  @override
+  String get vocalToneMoodHappy => 'شاد';
+
+  @override
+  String get vocalToneMoodSad => 'غمگین';
+
+  @override
+  String get vocalToneMoodAngry => 'عصبانی';
+
+  @override
+  String get vocalToneMoodCalm => 'آرام';
+
+  @override
+  String get vocalToneMoodTense => 'مضطرب';
+
+  @override
+  String get vocalToneMoodDispleased => 'ناراضی';
+
+  @override
+  String get vocalToneMoodSurprised => 'متعجب';
+
+  @override
+  String get vocalToneMoodLaughter => 'خنده';
+
+  @override
+  String get vocalToneMoodCrying => 'گریه';
+
+  @override
+  String get vocalToneEnergyLow => 'انرژی کم';
+
+  @override
+  String get vocalToneEnergySteady => 'انرژی یکنواخت';
+
+  @override
+  String get vocalToneEnergyHigh => 'انرژی زیاد';
 
   @override
   String get pendingAiProcessingHint =>
@@ -3348,4 +3429,56 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get authorizationTimedOut => 'مهلت مجوز به پایان رسید';
+
+  @override
+  String get libraryImportant => 'سندهای مهم';
+
+  @override
+  String get libraryTopics => 'مرور بر اساس موضوع';
+
+  @override
+  String get libraryOriginals => 'سندهای اصلی';
+
+  @override
+  String get libraryImport => 'وارد کردن';
+
+  @override
+  String get libraryPin => 'سنجاق به خانه';
+
+  @override
+  String get libraryUnpin => 'برداشتن سنجاق';
+
+  @override
+  String get libraryHide => 'پنهان کردن از خانه';
+
+  @override
+  String get libraryShow => 'نمایش در خانه';
+
+  @override
+  String get libraryOpen => 'باز کردن سند';
+
+  @override
+  String get libraryOrganize => 'مرتب کردن سند';
+
+  @override
+  String get libraryOrganizeDraft =>
+      'در مرتب کردن این پرونده کمک کن. ابتدا بپرس چه تغییری می‌خواهم و پیش از ذخیره پیشنهادت را برای تأیید نشان بده.';
+
+  @override
+  String libraryDocCount(int count) {
+    return '$count پروندهٔ Markdown';
+  }
+
+  @override
+  String libraryTaskProgress(int done, int total) {
+    return '$done از $total انجام شده';
+  }
+
+  @override
+  String libraryTopicCount(int count) {
+    return '$count سند';
+  }
+
+  @override
+  String get libraryMove => 'جابجایی یا تغییر نام';
 }
