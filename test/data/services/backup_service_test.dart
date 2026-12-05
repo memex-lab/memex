@@ -984,6 +984,71 @@ void main() {
       );
     });
   });
+
+  test('a failed restore puts replaced workspace files back', () async {
+    final workspace = Directory(p.join(tempDir.path, 'workspace'));
+    final staging = Directory(p.join(tempDir.path, 'staging', 'workspace'));
+    final dbStaging = Directory(p.join(tempDir.path, 'staging', 'db'));
+    await File(p.join(workspace.path, 'note.md'))
+        .create(recursive: true)
+        .then((file) => file.writeAsString('current'));
+    await File(p.join(workspace.path, 'keep.md')).writeAsString('keep');
+    await File(p.join(staging.path, 'note.md'))
+        .create(recursive: true)
+        .then((file) => file.writeAsString('archive'));
+    await File(p.join(staging.path, 'keep.md')).writeAsString('archive-keep');
+    await File(p.join(staging.path, 'extra.md')).writeAsString('new');
+    await dbStaging.create(recursive: true);
+
+    await expectLater(
+      BackupService.applyStagedBackupRestoreForTesting(
+        stagingWorkspacePath: staging.path,
+        stagingDbPath: dbStaging.path,
+        workspacePath: workspace.path,
+        appDocumentsPath: tempDir.path,
+        appSupportPath: tempDir.path,
+        dataRoot: tempDir.path,
+        failAfterMutations: 1,
+      ),
+      throwsA(isA<StateError>()),
+    );
+
+    expect(
+      await File(p.join(workspace.path, 'note.md')).readAsString(),
+      'current',
+    );
+    expect(
+      await File(p.join(workspace.path, 'keep.md')).readAsString(),
+      'keep',
+    );
+    expect(await File(p.join(workspace.path, 'extra.md')).exists(), isFalse);
+    expect(
+      await Directory(p.join(tempDir.path, '.memex_restore_journal')).exists(),
+      isFalse,
+    );
+  });
+
+  test('startup rolls back a restore that died before it committed', () async {
+    final note = File(p.join(tempDir.path, 'live', 'note.md'));
+    await note.create(recursive: true);
+    await note.writeAsString('current');
+    final source = File(p.join(tempDir.path, 'incoming.md'));
+    await source.writeAsString('archive');
+
+    await BackupService.leaveInterruptedReplaceForTesting(
+      sourcePath: source.path,
+      targetPath: note.path,
+      dataRoot: tempDir.path,
+    );
+    expect(await note.readAsString(), 'archive');
+
+    await BackupService.recoverInterruptedRestore(tempDir.path);
+    expect(await note.readAsString(), 'current');
+    expect(
+      await Directory(p.join(tempDir.path, '.memex_restore_journal')).exists(),
+      isFalse,
+    );
+  });
 }
 
 Future<List<int>> _fileBytes(File file) async {

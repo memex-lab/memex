@@ -4,6 +4,7 @@ import 'dart:isolate';
 
 import 'package:archive/archive_io.dart';
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
 import 'package:logging/logging.dart';
 import 'package:memex/config/app_flavor.dart';
@@ -33,6 +34,8 @@ const _backupStoreWithoutCompressionThreshold = 16 * 1024 * 1024; // 16 MB
 const _backupManifestFileName = 'manifest.json';
 const _backupFormat = 'memex.backup';
 const _currentBackupSchemaVersion = 1;
+const _restoreJournalDirName = '.memex_restore_journal';
+const _restoreJournalCommitted = 'committed';
 const _backupStoreWithoutCompressionExtensions = <String>{
   '.7z',
   '.aac',
@@ -348,6 +351,49 @@ class BackupService {
     return outputPath;
   }
 
+  /// Undo a restore that stopped before it committed. A finished restore
+  /// leaves nothing to undo.
+  static Future<void> recoverInterruptedRestore(String dataRoot) {
+    return _RestoreJournal.recover(_RestoreJournal.forDataRoot(dataRoot));
+  }
+
+  @visibleForTesting
+  static Future<void> applyStagedBackupRestoreForTesting({
+    required String stagingWorkspacePath,
+    required String stagingDbPath,
+    required String workspacePath,
+    required String appDocumentsPath,
+    required String appSupportPath,
+    required String dataRoot,
+    int? failAfterMutations,
+  }) {
+    return _applyStagedBackupRestore(
+      stagingWorkspacePath: stagingWorkspacePath,
+      stagingDbPath: stagingDbPath,
+      workspacePath: workspacePath,
+      appDocumentsPath: appDocumentsPath,
+      appSupportPath: appSupportPath,
+      journalPath: path.join(dataRoot, _restoreJournalDirName),
+      failAfterMutations: failAfterMutations,
+    );
+  }
+
+  /// Replace one workspace file and leave the restore journal open, as if
+  /// the process died before the restore committed.
+  @visibleForTesting
+  static Future<void> leaveInterruptedReplaceForTesting({
+    required String sourcePath,
+    required String targetPath,
+    required String dataRoot,
+  }) async {
+    final journal = _RestoreJournal(_RestoreJournal.forDataRoot(dataRoot));
+    await journal.open();
+    final target = File(targetPath);
+    final previous = await target.exists() ? await target.readAsBytes() : null;
+    await journal.replaced(targetPath: targetPath, previousBytes: previous);
+    await _moveFileReplacing(File(sourcePath), targetPath);
+  }
+
   /// Restore from a .memex backup file.
   /// Overwrites workspace, DB, and settings.
   /// Returns true on success.
@@ -357,6 +403,9 @@ class BackupService {
   }) async {
     final currentUserId = await UserStorage.getUserId();
     if (currentUserId == null) throw Exception('No user logged in');
+    await recoverInterruptedRestore(
+      await UserStorage.resolveDataRoot(currentUserId),
+    );
     final taskExecutor = LocalTaskExecutor.instance;
     final backgroundCoordinator = AgentBackgroundCoordinator.instance;
     final shouldResumeTaskExecutor = taskExecutor.isRunning;
@@ -411,6 +460,7 @@ class BackupService {
 
       resumeUserId = restoredUserId;
       final dataRoot = await UserStorage.resolveDataRoot(restoredUserId);
+      await recoverInterruptedRestore(dataRoot);
       await FileSystemService.init(dataRoot);
       final fs = FileSystemService.instance;
       final workspacePath = fs.getWorkspacePath(restoredUserId);
@@ -434,6 +484,7 @@ class BackupService {
           workspacePath: workspacePath,
           appDocumentsPath: appDir.path,
           appSupportPath: supportDir.path,
+          journalPath: path.join(dataRoot, _restoreJournalDirName),
         ),
       );
       try {
@@ -1506,67 +1557,239 @@ Future<void> _applyStagedBackupRestore({
   required String workspacePath,
   required String appDocumentsPath,
   required String appSupportPath,
+  required String journalPath,
+  int? failAfterMutations,
 }) async {
-  final stagingWorkspace = Directory(stagingWorkspacePath);
-  final sourceRelPaths = <String>{};
-  if (await stagingWorkspace.exists()) {
-    await for (final entity in stagingWorkspace.list(
-      recursive: true,
-      followLinks: false,
-    )) {
-      if (entity is! File) continue;
+  final journal = _RestoreJournal(Directory(journalPath));
+  await journal.open();
+  var mutations = 0;
 
-      final relativePath = path.relative(
-        entity.path,
-        from: stagingWorkspacePath,
-      );
-      final targetPath = path.normalize(path.join(workspacePath, relativePath));
-      if (!BackupService._isPathWithin(workspacePath, targetPath)) {
-        throw Exception('Unsafe staged workspace path: $relativePath');
-      }
-      sourceRelPaths.add(relativePath);
-      var dir = path.dirname(relativePath);
-      while (dir != '.' && dir.isNotEmpty) {
-        sourceRelPaths.add(dir);
-        dir = path.dirname(dir);
-      }
-      await _moveFileReplacing(entity, targetPath);
+  Future<void> checkpoint() async {
+    if (failAfterMutations != null && mutations >= failAfterMutations) {
+      throw StateError('injected restore failure');
     }
   }
 
-  await _removeStaleWorkspaceFiles(
-    workspacePath: workspacePath,
-    sourceRelPaths: sourceRelPaths,
-  );
+  try {
+    final stagingWorkspace = Directory(stagingWorkspacePath);
+    final sourceRelPaths = <String>{};
+    if (await stagingWorkspace.exists()) {
+      await for (final entity in stagingWorkspace.list(
+        recursive: true,
+        followLinks: false,
+      )) {
+        if (entity is! File) continue;
 
-  final stagingDb = Directory(stagingDbPath);
-  if (await stagingDb.exists()) {
-    await for (final entity in stagingDb.list(followLinks: false)) {
-      if (entity is! File) continue;
+        final relativePath = path.relative(
+          entity.path,
+          from: stagingWorkspacePath,
+        );
+        final targetPath =
+            path.normalize(path.join(workspacePath, relativePath));
+        if (!BackupService._isPathWithin(workspacePath, targetPath)) {
+          throw Exception('Unsafe staged workspace path: $relativePath');
+        }
+        sourceRelPaths.add(relativePath);
+        var dir = path.dirname(relativePath);
+        while (dir != '.' && dir.isNotEmpty) {
+          sourceRelPaths.add(dir);
+          dir = path.dirname(dir);
+        }
+        await checkpoint();
+        final target = File(targetPath);
+        final previous =
+            await target.exists() ? await target.readAsBytes() : null;
+        await journal.replaced(targetPath: targetPath, previousBytes: previous);
+        await _moveFileReplacing(entity, targetPath);
+        mutations += 1;
+      }
+    }
 
-      final dbFileName = path.basename(entity.path);
-      final possibleTargets = [
-        path.join(appDocumentsPath, dbFileName),
-        path.join(appSupportPath, dbFileName),
-      ];
-      var targetPath = possibleTargets.last;
-      for (final candidate in possibleTargets) {
-        if (await File(candidate).exists()) {
-          targetPath = candidate;
-          break;
+    await _removeStaleWorkspaceFiles(
+      workspacePath: workspacePath,
+      sourceRelPaths: sourceRelPaths,
+      journal: journal,
+      checkpoint: checkpoint,
+      onMutation: () => mutations += 1,
+    );
+
+    final stagingDb = Directory(stagingDbPath);
+    if (await stagingDb.exists()) {
+      await for (final entity in stagingDb.list(followLinks: false)) {
+        if (entity is! File) continue;
+
+        final dbFileName = path.basename(entity.path);
+        final possibleTargets = [
+          path.join(appDocumentsPath, dbFileName),
+          path.join(appSupportPath, dbFileName),
+        ];
+        var targetPath = possibleTargets.last;
+        for (final candidate in possibleTargets) {
+          if (await File(candidate).exists()) {
+            targetPath = candidate;
+            break;
+          }
+        }
+        await checkpoint();
+        final target = File(targetPath);
+        final previous =
+            await target.exists() ? await target.readAsBytes() : null;
+        await journal.replaced(targetPath: targetPath, previousBytes: previous);
+        await _moveFileReplacing(entity, targetPath);
+        mutations += 1;
+        for (final suffix in const ['-wal', '-shm']) {
+          final sidecar = File('$targetPath$suffix');
+          if (!await sidecar.exists()) continue;
+          await checkpoint();
+          await journal.deletedFile(
+            targetPath: sidecar.path,
+            previousBytes: await sidecar.readAsBytes(),
+          );
+          await sidecar.delete();
+          mutations += 1;
         }
       }
-      await _moveFileReplacing(entity, targetPath);
-      await _deleteSqliteSidecar(targetPath, '-wal');
-      await _deleteSqliteSidecar(targetPath, '-shm');
     }
+
+    await journal.markCommitted();
+    await journal.discard();
+  } catch (e) {
+    await _RestoreJournal.recover(journal.directory);
+    rethrow;
   }
 }
 
-Future<void> _deleteSqliteSidecar(String databasePath, String suffix) async {
-  final sidecar = File('$databasePath$suffix');
-  if (await sidecar.exists()) {
-    await sidecar.delete();
+class _RestoreJournal {
+  _RestoreJournal(this.directory);
+
+  final Directory directory;
+  int _blobSeq = 0;
+
+  static Directory forDataRoot(String dataRoot) =>
+      Directory(path.join(dataRoot, _restoreJournalDirName));
+
+  File get _stepsFile => File(path.join(directory.path, 'steps.jsonl'));
+
+  Future<void> open() async {
+    if (await directory.exists()) {
+      await directory.delete(recursive: true);
+    }
+    await directory.create(recursive: true);
+  }
+
+  Future<void> replaced({
+    required String targetPath,
+    required List<int>? previousBytes,
+  }) async {
+    String? blobName;
+    if (previousBytes != null) {
+      blobName = 'blob_$_blobSeq';
+      _blobSeq += 1;
+      await File(path.join(directory.path, blobName)).writeAsBytes(
+        previousBytes,
+        flush: true,
+      );
+    }
+    await _append({
+      'op': previousBytes == null ? 'create' : 'replace',
+      'path': targetPath,
+      if (blobName != null) 'blob': blobName,
+    });
+  }
+
+  Future<void> deletedFile({
+    required String targetPath,
+    required List<int> previousBytes,
+  }) async {
+    final blobName = 'blob_$_blobSeq';
+    _blobSeq += 1;
+    await File(path.join(directory.path, blobName)).writeAsBytes(
+      previousBytes,
+      flush: true,
+    );
+    await _append({
+      'op': 'delete',
+      'path': targetPath,
+      'blob': blobName,
+    });
+  }
+
+  Future<void> deletedDirectory(String targetPath) async {
+    await _append({'op': 'rmdir', 'path': targetPath});
+  }
+
+  Future<void> deletedLink({
+    required String targetPath,
+    required String linkTarget,
+  }) async {
+    await _append({
+      'op': 'symlink',
+      'path': targetPath,
+      'target': linkTarget,
+    });
+  }
+
+  Future<void> markCommitted() async {
+    await File(path.join(directory.path, _restoreJournalCommitted))
+        .writeAsString('1', flush: true);
+  }
+
+  Future<void> discard() async {
+    if (await directory.exists()) {
+      await directory.delete(recursive: true);
+    }
+  }
+
+  Future<void> _append(Map<String, dynamic> step) async {
+    await _stepsFile.writeAsString(
+      '${jsonEncode(step)}\n',
+      mode: FileMode.append,
+      flush: true,
+    );
+  }
+
+  static Future<void> recover(Directory directory) async {
+    if (!await directory.exists()) return;
+    final committed = File(path.join(directory.path, _restoreJournalCommitted));
+    if (await committed.exists()) {
+      await directory.delete(recursive: true);
+      return;
+    }
+
+    final stepsFile = File(path.join(directory.path, 'steps.jsonl'));
+    if (await stepsFile.exists()) {
+      final lines = await stepsFile.readAsLines();
+      for (final line in lines.reversed) {
+        final trimmed = line.trim();
+        if (trimmed.isEmpty) continue;
+        final step = jsonDecode(trimmed) as Map<String, dynamic>;
+        final targetPath = step['path'] as String;
+        switch (step['op']) {
+          case 'create':
+            final created = File(targetPath);
+            if (await created.exists()) await created.delete();
+          case 'replace':
+          case 'delete':
+            final blobName = step['blob'] as String?;
+            if (blobName == null) break;
+            final bytes =
+                await File(path.join(directory.path, blobName)).readAsBytes();
+            final target = File(targetPath);
+            await target.parent.create(recursive: true);
+            await target.writeAsBytes(bytes, flush: true);
+          case 'rmdir':
+            await Directory(targetPath).create(recursive: true);
+          case 'symlink':
+            final link = Link(targetPath);
+            if (await link.exists()) await link.delete();
+            await link.create(step['target'] as String);
+        }
+      }
+    }
+
+    if (await directory.exists()) {
+      await directory.delete(recursive: true);
+    }
   }
 }
 
@@ -1575,6 +1798,9 @@ Future<void> _deleteSqliteSidecar(String databasePath, String suffix) async {
 Future<void> _removeStaleWorkspaceFiles({
   required String workspacePath,
   required Set<String> sourceRelPaths,
+  required _RestoreJournal journal,
+  required Future<void> Function() checkpoint,
+  required void Function() onMutation,
 }) async {
   final destDir = Directory(workspacePath);
   if (!await destDir.exists()) return;
@@ -1593,7 +1819,24 @@ Future<void> _removeStaleWorkspaceFiles({
     if (firstSegment == 'Backups') continue;
     if (sourceRelPaths.contains(relativePath)) continue;
 
-    await entity.delete(recursive: entity is Directory);
+    await checkpoint();
+    if (entity is Link) {
+      await journal.deletedLink(
+        targetPath: entity.path,
+        linkTarget: await entity.target(),
+      );
+      await entity.delete();
+    } else if (entity is File) {
+      await journal.deletedFile(
+        targetPath: entity.path,
+        previousBytes: await entity.readAsBytes(),
+      );
+      await entity.delete();
+    } else if (entity is Directory) {
+      await journal.deletedDirectory(entity.path);
+      await entity.delete(recursive: false);
+    }
+    onMutation();
   }
 }
 

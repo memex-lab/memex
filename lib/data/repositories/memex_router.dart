@@ -181,6 +181,7 @@ class MemexRouter {
     }
     final dataRoot = await UserStorage.resolveDataRoot(userId);
     await FileSystemService.init(dataRoot);
+    await BackupService.recoverInterruptedRestore(dataRoot);
 
     if (userId == null) {
       _logger.warning(
@@ -390,6 +391,7 @@ class MemexRouter {
   }) async {
     final dataRoot = await UserStorage.resolveDataRoot(userId);
     await FileSystemService.init(dataRoot);
+    await BackupService.recoverInterruptedRestore(dataRoot);
     await ChatSessionStorage.instance.ensureMigrated(userId);
     await AppDatabase.init(userId);
     await PersonaChatService.instance.initialize(userId, AppDatabase.instance);
@@ -496,6 +498,7 @@ class MemexRouter {
     await _abandonCardCacheRebuild();
     final dataRoot = await UserStorage.resolveDataRoot(userId);
     await FileSystemService.init(dataRoot);
+    await BackupService.recoverInterruptedRestore(dataRoot);
     if (userId != null && userId.isNotEmpty) {
       await ChatSessionStorage.instance.ensureMigrated(userId);
       try {
