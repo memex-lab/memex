@@ -1,0 +1,152 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:memex/data/repositories/memex_router.dart';
+import 'package:memex/data/services/global_event_bus.dart';
+import 'package:memex/data/services/local_asset_server.dart';
+import 'package:memex/data/services/local_task_executor.dart';
+import 'package:memex/data/services/search_service.dart';
+import 'package:memex/db/app_database.dart';
+import 'package:memex/domain/models/system_event.dart';
+import 'package:memex/utils/user_storage.dart';
+// ignore: depend_on_referenced_packages
+import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../helpers/workspace_test_paths.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  const userId = 'background-capture-user';
+  const factId = '2026/12/05.md#ts_1';
+
+  late Directory root;
+  late PathProviderPlatform previousPaths;
+
+  setUp(() async {
+    root = await Directory.systemTemp.createTemp('memex-background-capture');
+    previousPaths = PathProviderPlatform.instance;
+    PathProviderPlatform.instance = WorkspaceTestPaths(root.path);
+    SharedPreferences.setMockInitialValues({'language': 'en'});
+    await UserStorage.initL10n();
+    await UserStorage.saveUser(userId);
+    await UserStorage.setWorkspaceStorageToCustom(userId, root.path);
+    SearchService.instance.reset();
+  });
+
+  tearDown(() async {
+    await LocalTaskExecutor.instance.stop();
+    SearchService.instance.reset();
+    await AppDatabase.closeCurrent();
+    await LocalAssetServer.stopServer();
+    PathProviderPlatform.instance = previousPaths;
+    try {
+      await root.delete(recursive: true);
+    } on PathNotFoundException {
+      if (await root.exists()) await root.delete(recursive: true);
+    }
+  });
+
+  test('a cold background init queues the same follow-up work as a new card',
+      () async {
+    await MemexRouter.ensureTaskQueueInitializedForBackgroundTask(userId);
+
+    final subscriptionIds = GlobalEventBus.instance.getAsyncSubscriptionIds();
+    expect(
+        subscriptionIds,
+        containsAll([
+          'comment_agent',
+          'character_perception',
+          'character_initiative',
+          'ai_reply',
+          'fts_index_update',
+        ]));
+    expect(
+      GlobalEventBus.instance.getSyncSubscriptionIds(),
+      isNot(contains('card_detail_notifier')),
+    );
+
+    final captureIds = await GlobalEventBus.instance.publish(
+      userId: userId,
+      event: SystemEvent(
+        type: SystemEventTypes.userInputSubmitted,
+        source: 'test',
+        eventId: 'capture-1',
+        payload: UserInputSubmittedPayload(
+          factId: factId,
+          assetPaths: const [],
+          combinedText: 'spoke the repair notes',
+          markdownEntry: '',
+          createdAtTs: 1764921600,
+          pkmCreatedAtTs: 1764921600,
+          locationContextReminder: 'garage',
+        ),
+      ),
+    );
+    expect(captureIds, hasLength(3));
+
+    final db = AppDatabase.instance;
+    final captureTasks = await (db.select(db.tasks)
+          ..where((task) =>
+              task.bizId.equals('event:user_input_submitted:capture-1')))
+        .get();
+    final byType = {for (final task in captureTasks) task.type: task};
+
+    expect(byType.keys, {
+      'character_perception_task',
+      'comment_agent_task',
+      'character_initiative_task',
+    });
+    expect(byType['character_perception_task']!.dependencies, isNull);
+    expect(
+      _dependencyConditions(byType['comment_agent_task']!.dependencies),
+      {
+        byType['character_perception_task']!.id: 'requires_success',
+      },
+    );
+    expect(
+      _dependencyConditions(byType['character_initiative_task']!.dependencies),
+      {
+        byType['comment_agent_task']!.id: 'requires_success',
+        byType['character_perception_task']!.id: 'requires_success',
+      },
+    );
+    expect(
+      jsonDecode(byType['comment_agent_task']!.payload!)['fact_id'],
+      factId,
+    );
+    for (final task in captureTasks) {
+      expect(task.scheduledAt, isNotNull);
+    }
+
+    final indexIds = await GlobalEventBus.instance.publish(
+      userId: userId,
+      event: SystemEvent<DataChangeRecord>(
+        type: SystemEventTypes.dataChanged,
+        source: 'test',
+        eventId: 'index-1',
+        payload: DataChangeRecord(
+          op: DataChangeOp.insert,
+          ns: DataChangeNs.card,
+          documentKey: factId,
+          after: const {'title': 'Garage', 'fact': 'spoke the repair notes'},
+        ),
+      ),
+    );
+    expect(indexIds, hasLength(1));
+    final indexTask = await (db.select(db.tasks)
+          ..where((task) => task.id.equals(indexIds.single)))
+        .getSingle();
+    expect(indexTask.type, 'fts_index_update');
+  });
+}
+
+Map<String, String> _dependencyConditions(String? encoded) {
+  final dependencies = jsonDecode(encoded!) as List<dynamic>;
+  return {
+    for (final dependency in dependencies.cast<Map<String, dynamic>>())
+      dependency['task_id'] as String: dependency['condition'] as String,
+  };
+}
