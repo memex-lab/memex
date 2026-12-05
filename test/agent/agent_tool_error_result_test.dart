@@ -44,6 +44,63 @@ void main() {
       await db.close();
     });
 
+    test(
+        'a failed first save keeps the minted placeholder for a corrected retry',
+        () async {
+      final tool = TimelineCardSkill(
+        forceActivate: true,
+        stopAfterSuccessSaveCard: true,
+      ).tools!.singleWhere((tool) => tool.name == 'save_timeline_card');
+      const factId = '2026/05/18.md#ts_2';
+      await _seedPlaceholderCard(userId, factId);
+
+      final failed = await _runToolCall(
+        tool: tool,
+        arguments: {
+          'fact_id': factId,
+          'fact': 'Morning notes without a title.',
+          'ui_configs': [
+            {
+              'template_id': 'article',
+              'data': {'body': 'Morning notes without a title.'},
+            },
+          ],
+        },
+        metadata: {'userId': userId},
+      );
+
+      expect(failed.isError, isTrue);
+      expect(_text(failed), contains('title is required'));
+      final placeholder =
+          await FileSystemService.instance.readCardFile(userId, factId);
+      expect(placeholder?.status, 'processing');
+
+      final saved = await _runToolCall(
+        tool: tool,
+        arguments: {
+          'fact_id': factId,
+          'title': 'Morning notes',
+          'fact': 'Morning notes without a title.',
+          'ui_configs': [
+            {
+              'template_id': 'article',
+              'data': {
+                'title': 'Morning notes',
+                'body': 'Morning notes without a title.',
+              },
+            },
+          ],
+        },
+        metadata: {'userId': userId},
+      );
+
+      expect(saved.isError, isFalse);
+      final card =
+          await FileSystemService.instance.readCardFile(userId, factId);
+      expect(card?.status, 'completed');
+      expect(card?.title, 'Morning notes');
+    });
+
     test('save_timeline_card with a non-existent fact_id is a tool error',
         () async {
       final tool = TimelineCardSkill(

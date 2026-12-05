@@ -264,6 +264,7 @@ class TimelineCardSkill extends Skill {
           if (denied != null) return denied;
 
           String? rollbackPlaceholderFactId;
+          CardData? placeholderSnapshot;
           try {
             // Resolve identity and read the prior card FIRST — whether this is
             // a brand-new card or an edit drives what's required. fact_id is
@@ -290,6 +291,7 @@ class TimelineCardSkill extends Skill {
                 _isEmptyProcessingPlaceholder(priorCard);
             if (isEmptyProcessingPlaceholder) {
               rollbackPlaceholderFactId = resolvedFactId;
+              placeholderSnapshot = priorCard;
             }
 
             // This save is a partial update: any field you OMIT keeps its prior
@@ -623,14 +625,26 @@ class TimelineCardSkill extends Skill {
             );
           } catch (e, stack) {
             final factIdToRollback = rollbackPlaceholderFactId;
-            if (factIdToRollback != null) {
+            final snapshot = placeholderSnapshot;
+            if (factIdToRollback != null && snapshot != null) {
               try {
-                await fileService.deleteCard(userId, factIdToRollback);
+                final current =
+                    await fileService.readCardFile(userId, factIdToRollback);
+                // A missing field used to delete the minted placeholder.
+                // The next save then reported that the record did not exist.
+                // Keep the empty placeholder unless this attempt already
+                // replaced it, in which case put that placeholder back.
+                if (current == null ||
+                    !_isEmptyProcessingPlaceholder(current)) {
+                  await fileService.safeWriteCardFile(
+                    userId,
+                    factIdToRollback,
+                    snapshot,
+                  );
+                }
+              } catch (restoreError) {
                 logger.warning(
-                    'Rolled back empty processing placeholder after save_timeline_card failed: $factIdToRollback');
-              } catch (deleteError) {
-                logger.warning(
-                    'Failed to roll back processing placeholder $factIdToRollback: $deleteError');
+                    'Failed to keep processing placeholder $factIdToRollback: $restoreError');
               }
             }
             logger.severe("SaveTimelineCard failed", e, stack);
