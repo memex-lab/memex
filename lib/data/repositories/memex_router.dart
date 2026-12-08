@@ -492,16 +492,28 @@ class MemexRouter {
   /// Rebuilds card cache for current user so reads reflect new workspace root.
   Future<void> applyWorkspaceStorageChange() async {
     final userId = await UserStorage.getUserId();
-    if (userId != null) HydratedCardCache.instance.clearUser(userId);
-    await _abandonCardCacheRebuild();
-    final dataRoot = await UserStorage.resolveDataRoot(userId);
-    await FileSystemService.init(dataRoot);
-    if (userId != null && userId.isNotEmpty) {
-      await ChatSessionStorage.instance.ensureMigrated(userId);
-      try {
-        await FileSystemService.instance.rebuildCardCache(userId);
-      } catch (e) {
-        _logger.warning('Failed to rebuild cache after storage switch: $e');
+    final executor = LocalTaskExecutor.instance;
+    final restartExecutor =
+        executor.isRunning && userId != null && userId.isNotEmpty;
+    if (executor.isRunning || executor.hasInFlightHandlers) {
+      await executor.stopAndWaitForActiveTasks();
+    }
+    try {
+      if (userId != null) HydratedCardCache.instance.clearUser(userId);
+      await _abandonCardCacheRebuild();
+      final dataRoot = await UserStorage.resolveDataRoot(userId);
+      await FileSystemService.init(dataRoot);
+      if (userId != null && userId.isNotEmpty) {
+        await ChatSessionStorage.instance.ensureMigrated(userId);
+        try {
+          await FileSystemService.instance.rebuildCardCache(userId);
+        } catch (e) {
+          _logger.warning('Failed to rebuild cache after storage switch: $e');
+        }
+      }
+    } finally {
+      if (restartExecutor && !executor.isRunning) {
+        await executor.start(userId: userId);
       }
     }
   }

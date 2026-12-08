@@ -1,0 +1,77 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:memex/data/repositories/memex_router.dart';
+import 'package:memex/data/services/file_system_service.dart';
+import 'package:memex/data/services/local_asset_server.dart';
+import 'package:memex/data/services/local_task_executor.dart';
+import 'package:memex/db/app_database.dart';
+import 'package:memex/utils/user_storage.dart';
+// ignore: depend_on_referenced_packages
+import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../helpers/workspace_test_paths.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('storage switch waits until the current task finishes writing',
+      () async {
+    final appRoot = await Directory.systemTemp.createTemp('memex-storage-app');
+    final customRoot =
+        await Directory.systemTemp.createTemp('memex-storage-custom');
+    final previousPaths = PathProviderPlatform.instance;
+    PathProviderPlatform.instance = WorkspaceTestPaths(appRoot.path);
+    final router = MemexRouter();
+    addTearDown(() async {
+      await LocalTaskExecutor.instance.stop();
+      if (AppDatabase.isInitialized) await AppDatabase.closeCurrent();
+      await LocalAssetServer.stopServer();
+      PathProviderPlatform.instance = previousPaths;
+      for (final root in [appRoot, customRoot]) {
+        if (await root.exists()) await root.delete(recursive: true);
+      }
+    });
+
+    SharedPreferences.setMockInitialValues({'language': 'en'});
+    await UserStorage.initL10n();
+    const user = 'storage-user';
+    await UserStorage.saveUser(user);
+    await router.ensureInitialized().timeout(const Duration(seconds: 15));
+    expect(FileSystemService.instance.dataRoot, appRoot.path);
+    final executor = LocalTaskExecutor.instance;
+
+    final started = Completer<void>();
+    final release = Completer<void>();
+    executor.registerHandler('hold_storage_write', (owner, _, __) async {
+      started.complete();
+      await release.future;
+      final marker =
+          File('${FileSystemService.instance.dataRoot}/hold-write.txt');
+      await marker.writeAsString(owner);
+    });
+    await executor.enqueueTask(
+      userId: user,
+      taskType: 'hold_storage_write',
+      payload: const {},
+    );
+    await started.future.timeout(const Duration(seconds: 10));
+    // started.complete() resumes this test before the handler reaches its
+    // wait. Yield once so the task is actually parked.
+    await Future<void>.delayed(Duration.zero);
+
+    await UserStorage.setWorkspaceStorageToCustom(user, customRoot.path);
+    final switching = router.applyWorkspaceStorageChange();
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(FileSystemService.instance.dataRoot, appRoot.path);
+
+    release.complete();
+    await switching.timeout(const Duration(seconds: 15));
+
+    expect(FileSystemService.instance.dataRoot, customRoot.path);
+    expect(await File('${appRoot.path}/hold-write.txt').readAsString(), user);
+    expect(await File('${customRoot.path}/hold-write.txt').exists(), isFalse);
+  });
+}

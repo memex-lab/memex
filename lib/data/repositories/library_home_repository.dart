@@ -8,13 +8,17 @@ import 'package:memex/utils/logger.dart';
 class LibraryHomeRepository {
   final _cache = <String, ({int modified, int size, LibraryDocument doc})>{};
   String? _user;
+  String? _root;
+
   Future<List<LibraryDocument>> load(String user,
       {required bool refresh}) async {
-    if (_user != user) {
+    final fs = FileSystemService.instance;
+    final root = fs.dataRoot;
+    if (_user != user || _root != root) {
       _cache.clear();
       _user = user;
+      _root = root;
     }
-    final fs = FileSystemService.instance;
     final files = await fs.getRecentPkmFiles(user,
         limit: 0x7fffffff, forceRefresh: refresh);
     final db = AppDatabase.isInitialized ? AppDatabase.instance : null;
@@ -23,7 +27,7 @@ class LibraryHomeRepository {
       final path = file['path'] as String;
       if (path.split('/').any((part) => part.startsWith('.'))) continue;
       final modified = file['modified'] as int, size = file['size'] as int;
-      final cached = _cache[path];
+      final cached = _cache['$root\n$path'];
       if (cached != null &&
           cached.modified == modified &&
           cached.size == size) {
@@ -34,15 +38,21 @@ class LibraryHomeRepository {
         final content = await fs.readLibraryMarkdown(user, path);
         final doc = LibraryDocument.fromMarkdown(path, content, modified);
         result.add(doc);
-        if (_user == user) {
-          _cache[path] = (modified: modified, size: size, doc: doc);
+        if (_user == user && _root == root) {
+          _cache['$root\n$path'] = (modified: modified, size: size, doc: doc);
         }
       } catch (e) {
         getLogger('LibraryHomeRepository').fine('Document unavailable', e);
       }
     }
     final paths = result.map((e) => e.path).toSet();
-    if (_user == user) _cache.removeWhere((k, v) => !paths.contains(k));
+    if (_user == user && _root == root) {
+      final prefix = '$root\n';
+      _cache.removeWhere(
+        (key, value) =>
+            !key.startsWith(prefix) || !paths.contains(value.doc.path),
+      );
+    }
     if (db == null) return result;
     final ids = result.expand((d) => d.sources).toSet().toList();
     final records = <String, ({List<String> tags, int time})>{};
