@@ -219,4 +219,57 @@ void main() {
       );
     });
   });
+
+  group('AI/ML API provider', () {
+    test('targets the exact api.aimlapi.com host over HTTPS', () {
+      final baseUrl = LLMConfig.defaultBaseUrl(LLMConfig.typeAimlApi);
+      expect(baseUrl, 'https://api.aimlapi.com/v1');
+      final uri = Uri.parse(baseUrl);
+      expect(uri.scheme, 'https');
+      expect(uri.host, 'api.aimlapi.com');
+      expect(
+        LLMConfig.modelsEndpoint(LLMConfig.typeAimlApi, baseUrl),
+        'https://api.aimlapi.com/v1/models',
+      );
+    });
+
+    test('uses the OpenAI chat completions protocol with an API key', () {
+      expect(
+        LLMConfig.underlyingClientType(LLMConfig.typeAimlApi),
+        LLMConfig.typeChatCompletion,
+      );
+      expect(LLMConfig.requiresApiKey(LLMConfig.typeAimlApi), isTrue);
+      expect(LLMConfig.supportsModelListing(LLMConfig.typeAimlApi), isTrue);
+      expect(LLMConfig.displayName(LLMConfig.typeAimlApi), 'AI/ML API');
+      expect(LLMConfig.providerDisplayName(LLMConfig.typeAimlApi), 'AI/ML API');
+    });
+
+    test('is invalid without an API key or base URL', () {
+      const config = LLMConfig(
+        key: 'aimlapi',
+        type: LLMConfig.typeAimlApi,
+        modelId: 'anthropic/claude-sonnet-5.5',
+        apiKey: 'test-key',
+        baseUrl: 'https://api.aimlapi.com/v1',
+      );
+      expect(config.isValid, isTrue);
+      expect(config.copyWith(apiKey: '').isValid, isFalse);
+      expect(config.copyWith(baseUrl: '').isValid, isFalse);
+    });
+
+    test('recommends chat models with a featured default', () {
+      final models = LLMConfig.recommendedModels(LLMConfig.typeAimlApi);
+      expect(models.first, 'anthropic/claude-sonnet-5.5');
+      expect(models, contains('openai/gpt-5.6-terra'));
+      expect(
+        LLMConfig.featuredModels(LLMConfig.typeAimlApi),
+        contains(models.first),
+      );
+      expect(
+        LLMConfig.isKnownMultimodal(
+            LLMConfig.typeAimlApi, 'google/gemini-3.8-flash'),
+        isTrue,
+      );
+    });
+  });
 }

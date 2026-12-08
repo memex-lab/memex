@@ -81,6 +81,23 @@ void main() {
       expect(resources.modelConfig.model, 'deepseek-v4-flash');
     });
 
+    test('AI/ML API builds an OpenAI-compatible chat client', () async {
+      const config = LLMConfig(
+        key: 'aimlapi',
+        type: LLMConfig.typeAimlApi,
+        modelId: 'anthropic/claude-sonnet-5.5',
+        apiKey: 'test-key',
+        baseUrl: 'https://api.aimlapi.com/v1',
+      );
+
+      final resources = await UserStorage.buildLLMResources(config);
+
+      expect(resources.client, isA<OpenAIClient>());
+      final client = resources.client as OpenAIClient;
+      expect(Uri.parse(client.baseUrl).host, 'api.aimlapi.com');
+      expect(resources.modelConfig.model, 'anthropic/claude-sonnet-5.5');
+    });
+
     test('Claude uses the official endpoint and SDK caching default', () async {
       const config = LLMConfig(
         key: 'claude',

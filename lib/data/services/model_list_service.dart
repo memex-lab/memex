@@ -80,6 +80,9 @@ class ModelListService {
     if (type == LLMConfig.typeZhipu) {
       return _parseZhipuModels(json);
     }
+    if (type == LLMConfig.typeAimlApi) {
+      return _parseAimlApiModels(json);
+    }
     return _parseOpenAiModels(json);
   }
 
@@ -125,6 +128,23 @@ class ModelListService {
     return all
         .where((id) => !_zhipuExcludeExact.contains(id.toLowerCase()))
         .toList();
+  }
+
+  /// Parse AI/ML API response: OpenAI-compatible, but the catalog also lists
+  /// image, video and speech models. Keep only chat-completions models.
+  static List<String> _parseAimlApiModels(dynamic json) {
+    if (json is! Map<String, dynamic>) return [];
+    final data = json['data'];
+    if (data is! List) return [];
+    final ids = <String>{};
+    for (final item in data) {
+      if (item is Map<String, dynamic> &&
+          item['id'] is String &&
+          item['type'] == 'openai/chat-completions') {
+        ids.add(item['id'] as String);
+      }
+    }
+    return ids.toList()..sort();
   }
 
   /// Parse Gemini response: { "models": [{ "name": "models/gemini-..." }, ...] }

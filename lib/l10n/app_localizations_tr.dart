@@ -1721,6 +1721,9 @@ class AppLocalizationsTr extends AppLocalizations {
   String get providerOpenRouter => 'Açık Yönlendirici';
 
   @override
+  String get providerAimlApi => 'AI/ML API';
+
+  @override
   String get providerOllama => 'Ollama (Yerel)';
 
   @override

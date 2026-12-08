@@ -192,6 +192,60 @@ void main() {
     });
   });
 
+  group('ModelConfigEditPage AI/ML API', () {
+    const aimlConfig = LLMConfig(
+      key: '',
+      type: LLMConfig.typeAimlApi,
+      modelId: 'anthropic/claude-sonnet-5.5',
+      apiKey: 'test-key',
+      baseUrl: 'https://api.aimlapi.com/v1',
+    );
+
+    testWidgets('shows AI/ML API as the selected provider', (tester) async {
+      AppFlavor.init('global');
+      await tester.pumpWidget(
+        buildTestableWidget(
+          const ModelConfigEditPage(duplicateSource: aimlConfig),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(find.text('AI/ML API'), findsWidgets);
+      expect(find.text('https://api.aimlapi.com/v1'), findsOneWidget);
+      expect(find.text('anthropic/claude-sonnet-5.5'), findsOneWidget);
+    });
+
+    testWidgets('saves with an aimlapi config key', (tester) async {
+      AppFlavor.init('global');
+      await UserStorage.saveLLMConfigs([LLMConfig.createDefaultClientConfig()]);
+      await UserStorage.saveLLMConsent(
+        true,
+        providerType: LLMConfig.typeAimlApi,
+      );
+
+      await tester.pumpWidget(
+        buildTestableWidget(
+          const ModelConfigEditPage(
+            duplicateSource: aimlConfig,
+            simpleSetupMode: true,
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.tap(
+        find.byKey(const ValueKey('model_config_bottom_save_button')),
+      );
+      await tester.pumpAndSettle();
+
+      final configs = await UserStorage.getLLMConfigs();
+      final saved = configs.firstWhere(
+        (config) => config.type == LLMConfig.typeAimlApi,
+      );
+      expect(saved.key, 'aimlapi');
+      expect(saved.baseUrl, 'https://api.aimlapi.com/v1');
+    });
+  });
+
   group('ModelConfigEditPage simple setup mode', () {
     testWidgets('hides the internal key and generates one when saved', (
       tester,

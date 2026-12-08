@@ -790,6 +790,7 @@
   "providerDeepSeek": "Derin Arama",
   "providerMinimax": "MiniMaks",
   "providerOpenRouter": "Açık Yönlendirici",
+  "providerAimlApi": "AI/ML API",
   "providerOllama": "Ollama (Yerel)",
   "providerMimo": "Xiaomi MIMO",
   "providerMemex": "Memex proxy hizmeti",

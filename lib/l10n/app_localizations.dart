@@ -3136,6 +3136,12 @@ abstract class AppLocalizations {
   /// **'OpenRouter'**
   String get providerOpenRouter;
 
+  /// No description provided for @providerAimlApi.
+  ///
+  /// In en, this message translates to:
+  /// **'AI/ML API'**
+  String get providerAimlApi;
+
   /// No description provided for @providerOllama.
   ///
   /// In en, this message translates to:

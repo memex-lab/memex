@@ -792,6 +792,7 @@
   "providerDeepSeek": "DeepSeek",
   "providerMinimax": "MiniMax",
   "providerOpenRouter": "OpenRouter",
+  "providerAimlApi": "AI/ML API",
   "providerOllama": "Ollama（ローカル）",
   "providerMimo": "Xiaomi MIMO",
   "providerMemex": "Memex プロキシサービス",

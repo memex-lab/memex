@@ -1736,6 +1736,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get providerOpenRouter => 'OpenRouter';
 
   @override
+  String get providerAimlApi => 'AI/ML API';
+
+  @override
   String get providerOllama => 'Ollama local';
 
   @override

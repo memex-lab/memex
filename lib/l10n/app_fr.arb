@@ -792,6 +792,7 @@
   "providerDeepSeek": "DeepSeek",
   "providerMinimax": "MiniMax",
   "providerOpenRouter": "OpenRouter",
+  "providerAimlApi": "AI/ML API",
   "providerOllama": "Ollama local",
   "providerMimo": "Fournisseur Xiaomi MIMO",
   "providerMemex": "Service proxy Memex",

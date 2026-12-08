@@ -20,6 +20,7 @@ class LLMConfig {
   static const String typeDeepSeek = 'deepseek';
   static const String typeMinimax = 'minimax';
   static const String typeOpenRouter = 'openrouter';
+  static const String typeAimlApi = 'aimlapi';
   static const String typeOllama = 'ollama';
   static const String typeMimo = 'mimo';
   static const String typeMemex = 'memex';
@@ -59,6 +60,8 @@ class LLMConfig {
         return 'Xiaomi MIMO';
       case typeOpenRouter:
         return 'OpenRouter';
+      case typeAimlApi:
+        return 'AI/ML API';
       case typeOllama:
         return 'Ollama';
       case typeMemex:
@@ -77,6 +80,7 @@ class LLMConfig {
       case typeZhipu:
       case typeDeepSeek:
       case typeOpenRouter:
+      case typeAimlApi:
       case typeOllama:
       case typeMemex:
         return typeChatCompletion;
@@ -121,6 +125,8 @@ class LLMConfig {
         return 'MiniMax';
       case typeOpenRouter:
         return 'OpenRouter';
+      case typeAimlApi:
+        return 'AI/ML API';
       case typeOllama:
         return 'Ollama';
       case typeMemex:
@@ -211,6 +217,12 @@ class LLMConfig {
           'z-ai/glm-5.2',
           'xiaomi/mimo-v2.5-pro',
           'moonshotai/kimi-k2.7-code',
+        };
+      case typeAimlApi:
+        return const {
+          'anthropic/claude-sonnet-5.5',
+          'openai/gpt-5.6-terra',
+          'google/gemini-3.8-flash',
         };
       case typeOllama:
         return const {'qwen3.5:9b', 'gemma4:12b', 'llama4:scout'};
@@ -329,6 +341,21 @@ class LLMConfig {
           'xiaomi/mimo-v2.5-pro',
           'moonshotai/kimi-k2.7-code',
         ];
+      // Chat models from https://api.aimlapi.com/v1/models that support
+      // tools, vision and streaming.
+      case typeAimlApi:
+        return const [
+          'anthropic/claude-sonnet-5.5',
+          'anthropic/claude-opus-5.5',
+          'openai/gpt-5.6-sol',
+          'openai/gpt-5.6-terra',
+          'openai/gpt-5.6-luna',
+          'google/gemini-3.8-flash',
+          'google/gemini-3.1-pro-preview',
+          'alibaba/qwen3.8-max',
+          'moonshot/kimi-k3-1-pro',
+          'minimax/minimax-m3',
+        ];
       case typeOllama:
         return const [
           'qwen3.5:9b',
@@ -373,6 +400,7 @@ class LLMConfig {
       case typeMinimax:
       case typeMimo:
       case typeOpenRouter:
+      case typeAimlApi:
       case typeOllama:
       case typeGemini:
       case typeMemex:
@@ -455,6 +483,7 @@ class LLMConfig {
             id.startsWith('gemma4') ||
             id.startsWith('llama4');
       case typeOpenRouter:
+      case typeAimlApi:
       case typeMemex:
         return id.contains('gemini') ||
             id.contains('claude') ||
@@ -498,6 +527,8 @@ class LLMConfig {
         return 'https://api.minimaxi.com/anthropic';
       case typeOpenRouter:
         return 'https://openrouter.ai/api/v1';
+      case typeAimlApi:
+        return 'https://api.aimlapi.com/v1';
       case typeOllama:
         return 'http://localhost:11434/v1';
       case typeMemex:
@@ -575,6 +606,7 @@ class LLMConfig {
     typeMinimax,
     typeMimo,
     typeOpenRouter,
+    typeAimlApi,
     typeMemex,
   };
 
@@ -590,6 +622,7 @@ class LLMConfig {
     typeDeepSeek,
     typeMinimax,
     typeOpenRouter,
+    typeAimlApi,
     typeOllama,
     typeMimo,
     typeMemex,

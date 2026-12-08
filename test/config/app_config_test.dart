@@ -19,6 +19,19 @@ void main() {
       expect(AppConfig.enableMemexModelService, isTrue);
     });
 
+    test('lists AI/ML API after OpenRouter in global flavor', () {
+      AppFlavor.init('global');
+
+      final providers = AppConfig.availableProviders;
+      expect(providers, contains(LLMConfig.typeAimlApi));
+      expect(
+        providers.indexOf(LLMConfig.typeAimlApi),
+        providers.indexOf(LLMConfig.typeOpenRouter) + 1,
+      );
+      expect(LLMConfig.createDefaultClientConfig().type,
+          isNot(LLMConfig.typeAimlApi));
+    });
+
     test('includes DeepSeek in CN flavor', () {
       AppFlavor.init('cn');
 
