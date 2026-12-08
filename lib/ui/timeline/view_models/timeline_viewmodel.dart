@@ -305,7 +305,16 @@ class TimelineViewModel extends ChangeNotifier {
       EventBusMessageType.attachmentsChanged,
       _handleAttachmentsChanged,
     );
+    eventBus.addHandler(
+      EventBusMessageType.backupRestored,
+      _handleBackupRestored,
+    );
     eventBus.connect();
+  }
+
+  void _handleBackupRestored(EventBusMessage message) {
+    if (message is! BackupRestoredMessage) return;
+    unawaited(loadCards(refresh: true));
   }
 
   void _handleCardAdded(EventBusMessage message) {
@@ -712,6 +721,10 @@ class TimelineViewModel extends ChangeNotifier {
       eventBus.removeHandler(
         EventBusMessageType.attachmentsChanged,
         _handleAttachmentsChanged,
+      );
+      eventBus.removeHandler(
+        EventBusMessageType.backupRestored,
+        _handleBackupRestored,
       );
     }
     super.dispose();
