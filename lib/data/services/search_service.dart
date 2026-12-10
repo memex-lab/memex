@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:logging/logging.dart';
@@ -34,6 +35,7 @@ class SearchService {
   final Logger _logger = getLogger('SearchService');
 
   bool _initialized = false;
+  Future<void>? _migrationRebuild;
 
   // ---------------------------------------------------------------------------
   // Initialization
@@ -46,30 +48,44 @@ class SearchService {
   /// upgrading to schema v10), triggers a one-time full rebuild in the
   /// background so historical data gets indexed.
   void init(String userId) {
+    _initializeSubscriptions(userId);
+    unawaited(_rebuildAfterMigration(userId).catchError((Object error) {
+      _logger.warning('Post-migration FTS rebuild failed: $error');
+    }));
+  }
+
+  /// Initialize search inside a short-lived background isolate.
+  ///
+  /// A migration rebuild must finish before the WorkManager callback returns.
+  /// Otherwise the isolate can exit after consuming the in-memory migration
+  /// flag and leave historical records absent from the index.
+  Future<void> initForBackground(String userId) async {
+    _initializeSubscriptions(userId);
+    await _rebuildAfterMigration(userId);
+  }
+
+  void _initializeSubscriptions(String userId) {
     if (_initialized) return;
     _initialized = true;
-
-    // Jieba segmenter loads lazily on first use and auto-releases after idle.
-    // No explicit initialization needed here.
-
     _subscribeToDataChanges();
     _bridgeFileOperationEvents(userId);
+  }
 
-    // Check if a post-migration FTS rebuild is needed.
-    if (AppDatabase.isInitialized && AppDatabase.instance.needsFtsRebuild) {
-      AppDatabase.instance.clearFtsRebuildFlag();
-      _logger.info(
-          'FTS tables newly created via migration — scheduling full rebuild');
-      // Fire-and-forget so app startup is not blocked.
-      Future(() async {
-        try {
-          await rebuildAll(userId);
-          _logger.info('Post-migration FTS rebuild completed');
-        } catch (e) {
-          _logger.warning('Post-migration FTS rebuild failed: $e');
-        }
-      });
+  Future<void> _rebuildAfterMigration(String userId) {
+    if (!AppDatabase.isInitialized || !AppDatabase.instance.needsFtsRebuild) {
+      return Future<void>.value();
     }
+    return _migrationRebuild ??= _runMigrationRebuild(userId).whenComplete(() {
+      _migrationRebuild = null;
+    });
+  }
+
+  Future<void> _runMigrationRebuild(String userId) async {
+    final database = AppDatabase.instance;
+    _logger.info('FTS tables newly created via migration — rebuilding index');
+    await rebuildAll(userId);
+    database.clearFtsRebuildFlag();
+    _logger.info('Post-migration FTS rebuild completed');
   }
 
   /// Reset state on logout so the next login re-initializes.

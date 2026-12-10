@@ -142,6 +142,36 @@ void main() {
         .getSingle();
     expect(jsonDecode(indexTask.payload!)['document_key'], factId);
   });
+
+  test('background init finishes a migration rebuild before returning',
+      () async {
+    await FileSystemService.init(root.path);
+    await AppDatabase.init(userId);
+    AppDatabase.instance.requireFtsRebuildForTesting();
+    expect(
+      await FileSystemService.instance.safeWriteCardFile(
+        userId,
+        factId,
+        const CardData(
+          factId: factId,
+          timestamp: 1764921600,
+          status: 'completed',
+          title: 'Migration marker',
+          fact: 'historical searchable record',
+          tags: [],
+          uiConfigs: [],
+        ),
+      ),
+      isTrue,
+    );
+
+    await SearchService.instance.initForBackground(userId);
+
+    expect(AppDatabase.instance.needsFtsRebuild, isFalse);
+    final indexed =
+        await AppDatabase.instance.searchDao.searchCards('historical');
+    expect(indexed.map((row) => row['fact_id']), contains(factId));
+  });
 }
 
 Map<String, String> _dependencyConditions(String? encoded) {

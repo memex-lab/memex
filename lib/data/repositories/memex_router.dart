@@ -405,7 +405,7 @@ class MemexRouter {
     registerBuiltInEventSubscriptions();
     initCustomAgentHandler();
     registerBuiltInEventSerializers();
-    SearchService.instance.init(userId);
+    await SearchService.instance.initForBackground(userId);
     await CustomAgentConfigService.instance.registerAll(userId);
   }
 
