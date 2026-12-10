@@ -202,7 +202,7 @@ class MemexRouter {
     UserNotificationService.instance.init();
     CardDetailNotifier.instance.init();
 
-    _registerEventSubscriptions();
+    registerBuiltInEventSubscriptions();
     initCustomAgentHandler();
     registerBuiltInEventSerializers();
     SearchService.instance.init(userId);
@@ -249,13 +249,20 @@ class MemexRouter {
   String?
       _targetUserIdForInit; // Track the user ID we are currently initializing for
 
-  void _registerEventSubscriptions() {
-    final eventBus = GlobalEventBus.instance;
+  /// Task subscriptions that must exist in both the foreground isolate and a
+  /// WorkManager isolate. A card saved in the background publishes the same
+  /// events, and those events only enqueue follow-up work when a subscriber
+  /// is registered in that isolate.
+  ///
+  /// UI observers stay on the foreground path.
+  @visibleForTesting
+  static void registerBuiltInEventSubscriptions({GlobalEventBus? eventBus}) {
+    final bus = eventBus ?? GlobalEventBus.instance;
 
     // Capture happens inside SuperAgent. After a new card is saved,
     // SuperAgent re-publishes this event so independent consumers such as
     // comment_agent can react through the persistent task queue.
-    eventBus.subscribe(
+    bus.subscribe(
       eventType: SystemEventTypes.userInputSubmitted,
       subscription: EventTaskSubscription(
         subscriptionId: 'comment_agent',
@@ -276,7 +283,7 @@ class MemexRouter {
 
     // The primary companion privately transforms each new record into its own
     // workspace before deciding whether the moment warrants contact.
-    eventBus.subscribe(
+    bus.subscribe(
       eventType: SystemEventTypes.userInputSubmitted,
       subscription: EventTaskSubscription(
         subscriptionId: 'character_perception',
@@ -295,7 +302,7 @@ class MemexRouter {
       ),
     );
 
-    eventBus.subscribe(
+    bus.subscribe(
       eventType: SystemEventTypes.userInputSubmitted,
       subscription: EventTaskSubscription(
         subscriptionId: 'character_initiative',
@@ -313,7 +320,7 @@ class MemexRouter {
       ),
     );
 
-    eventBus.subscribe(
+    bus.subscribe(
       eventType: SystemEventTypes.cardCommentPosted,
       subscription: EventTaskSubscription(
         subscriptionId: 'ai_reply',
@@ -377,13 +384,11 @@ class MemexRouter {
 
   Future<void> ensureInitialized() => _ensureInitialized();
 
-  /// Initializes only the task queue pieces needed from a WorkManager callback
-  /// isolate.
+  /// Initializes the task queue for a WorkManager callback isolate.
   ///
-  /// Keep this as a background-only entry point. It deliberately avoids
-  /// front-end observers, UI notifiers, event subscriptions, search startup, and
-  /// platform background surfaces that are already owned by the foreground
-  /// isolate.
+  /// Registers the same built-in business subscriptions as foreground init,
+  /// including capture follow-ups and the search index. UI notifiers and
+  /// platform background monitors stay on the foreground isolate.
   static Future<void> ensureTaskQueueInitializedForBackgroundTask(
     String userId, {
     LocalTaskExecutor? executor,
@@ -397,8 +402,10 @@ class MemexRouter {
     final taskExecutor = executor ?? LocalTaskExecutor.instance;
     AgentActivityService.setInstance(LocalAgentActivityService.instance);
     _registerTaskHandlers(taskExecutor);
+    registerBuiltInEventSubscriptions();
     initCustomAgentHandler();
     registerBuiltInEventSerializers();
+    await SearchService.instance.initForBackground(userId);
     await CustomAgentConfigService.instance.registerAll(userId);
   }
 

@@ -53,6 +53,9 @@ class AppDatabase extends _$AppDatabase {
   /// Clear the FTS rebuild flag after the rebuild has been triggered.
   void clearFtsRebuildFlag() => _needsFtsRebuild = false;
 
+  @visibleForTesting
+  void requireFtsRebuildForTesting() => _needsFtsRebuild = true;
+
   /// Singleton pattern to ensure one DB connection
   static AppDatabase?
       _instance; // We will treat the current opened DB as singleton for the app lifecycle
