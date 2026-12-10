@@ -101,6 +101,37 @@ void main() {
       expect(card?.title, 'Morning notes');
     });
 
+    test('a corrected retry cannot recreate a placeholder removed by the user',
+        () async {
+      const id = '2026/05/18.md#ts_7';
+      await _seedPlaceholderCard(userId, id);
+      final tool = TimelineCardSkill(forceActivate: true)
+          .tools!
+          .singleWhere((t) => t.name == 'save_timeline_card');
+      final args = <String, dynamic>{
+        'fact_id': id,
+        'fact': 'Journal note',
+        'ui_configs': [
+          {
+            'template_id': 'article',
+            'data': {'body': 'Journal note'}
+          }
+        ]
+      };
+      expect(
+          (await _runToolCall(
+                  tool: tool, arguments: args, metadata: {'userId': userId}))
+              .isError,
+          isTrue);
+      await FileSystemService.instance.deleteCard(userId, id);
+      final retry = await _runToolCall(
+          tool: tool,
+          arguments: {...args, 'title': 'Journal'},
+          metadata: {'userId': userId});
+      expect(retry.isError, isTrue);
+      expect(await FileSystemService.instance.readCardFile(userId, id), isNull);
+    });
+
     test('save_timeline_card with a non-existent fact_id is a tool error',
         () async {
       final tool = TimelineCardSkill(

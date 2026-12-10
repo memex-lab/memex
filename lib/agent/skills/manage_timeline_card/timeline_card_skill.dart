@@ -263,8 +263,6 @@ class TimelineCardSkill extends Skill {
           );
           if (denied != null) return denied;
 
-          String? rollbackPlaceholderFactId;
-          CardData? placeholderSnapshot;
           try {
             // Resolve identity and read the prior card FIRST — whether this is
             // a brand-new card or an edit drives what's required. fact_id is
@@ -287,13 +285,6 @@ class TimelineCardSkill extends Skill {
             // card → this is an edit. This also drives the comment + memory
             // triggers below.
             final isNewCard = priorCard.status != 'completed';
-            final isEmptyProcessingPlaceholder =
-                _isEmptyProcessingPlaceholder(priorCard);
-            if (isEmptyProcessingPlaceholder) {
-              rollbackPlaceholderFactId = resolvedFactId;
-              placeholderSnapshot = priorCard;
-            }
-
             // This save is a partial update: any field you OMIT keeps its prior
             // value; only fields you pass are replaced. So an edit can change
             // just one field without resending the whole card. A brand-new card
@@ -491,7 +482,6 @@ class TimelineCardSkill extends Skill {
             final updatedCardData = await fileService.updateCardFile(
               userId,
               resolvedFactId,
-              createIfNotExists: true,
               (card) {
                 var c = card.copyWith(
                   status: 'completed',
@@ -524,7 +514,6 @@ class TimelineCardSkill extends Skill {
               throw StateError(
                   "Card file not found for fact_id: $resolvedFactId, maybe it has been deleted");
             }
-            rollbackPlaceholderFactId = null;
 
             if (isNewCard) {
               await emitTimelineCardAdded(
@@ -624,29 +613,6 @@ class TimelineCardSkill extends Skill {
               },
             );
           } catch (e, stack) {
-            final factIdToRollback = rollbackPlaceholderFactId;
-            final snapshot = placeholderSnapshot;
-            if (factIdToRollback != null && snapshot != null) {
-              try {
-                final current =
-                    await fileService.readCardFile(userId, factIdToRollback);
-                // A missing field used to delete the minted placeholder.
-                // The next save then reported that the record did not exist.
-                // Keep the empty placeholder unless this attempt already
-                // replaced it, in which case put that placeholder back.
-                if (current == null ||
-                    !_isEmptyProcessingPlaceholder(current)) {
-                  await fileService.safeWriteCardFile(
-                    userId,
-                    factIdToRollback,
-                    snapshot,
-                  );
-                }
-              } catch (restoreError) {
-                logger.warning(
-                    'Failed to keep processing placeholder $factIdToRollback: $restoreError');
-              }
-            }
             logger.severe("SaveTimelineCard failed", e, stack);
             rethrow;
           }
@@ -678,33 +644,6 @@ class TimelineCardSkill extends Skill {
     }
     throw ArgumentError(
         '$name must be an array or a JSON-encoded array string, got ${value.runtimeType}.');
-  }
-
-  static bool _isEmptyProcessingPlaceholder(CardData card) {
-    if (card.status != 'processing') return false;
-    if (card.fact?.trim().isNotEmpty ?? false) return false;
-    if (card.title?.trim().isNotEmpty ?? false) return false;
-    if (card.assets.isNotEmpty) return false;
-    if (card.uiConfigs.isEmpty) return true;
-    if (card.uiConfigs.length != 1) return false;
-
-    final config = card.uiConfigs.single;
-    if (config.templateId != 'classic_card') return false;
-
-    final content = config.data['content'];
-    if (content != null && content.toString().trim().isNotEmpty) {
-      return false;
-    }
-
-    return config.data.entries.every((entry) {
-      if (entry.key == 'content') return true;
-      final value = entry.value;
-      if (value == null) return true;
-      if (value is String) return value.trim().isEmpty;
-      if (value is Iterable) return value.isEmpty;
-      if (value is Map) return value.isEmpty;
-      return false;
-    });
   }
 
   static Future<void> _validateUiConfigMediaReferences({
