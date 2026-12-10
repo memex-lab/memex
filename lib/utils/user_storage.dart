@@ -1196,8 +1196,9 @@ class UserStorage {
       case StorageLocation.icloud:
         return setWorkspaceStorageToICloud(userId);
       case StorageLocation.custom:
-        if (customPath == null || customPath.isEmpty)
+        if (customPath == null || customPath.isEmpty) {
           throw ArgumentError('Missing custom workspace path');
+        }
         return setWorkspaceStorageToCustom(userId, customPath);
     }
   }

@@ -535,8 +535,9 @@ class MemexRouter {
       }
       if (oldRoot != null && FileSystemService.instance.dataRoot != oldRoot) {
         await FileSystemService.init(oldRoot);
-        if (userId != null)
+        if (userId != null) {
           await FileSystemService.instance.rebuildCardCache(userId);
+        }
       }
       rethrow;
     } finally {

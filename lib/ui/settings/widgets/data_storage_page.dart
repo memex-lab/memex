@@ -142,15 +142,17 @@ class _DataStoragePageState extends State<DataStoragePage> {
       });
       if (!widget.onboardingMode) rootShellKey.currentState?.resetAndRecheck();
     } catch (error) {
-      if (mounted)
+      if (mounted) {
         ToastHelper.showError(
             context, UserStorage.l10n.operationFailed(error.toString()));
+      }
     } finally {
-      if (mounted)
+      if (mounted) {
         setState(() {
           _isSwitching = false;
           _switchingTarget = null;
         });
+      }
     }
   }
 
