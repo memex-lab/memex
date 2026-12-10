@@ -390,8 +390,9 @@ class MemexRouter {
     LocalTaskExecutor? executor,
   }) async {
     await BackupService.recoverInterruptedRestore();
-    if (userId != await UserStorage.getUserId())
+    if (userId != await UserStorage.getUserId()) {
       throw StateError('Active account changed during restore recovery');
+    }
     final dataRoot = await UserStorage.resolveDataRoot(userId);
     await FileSystemService.init(dataRoot);
     await ChatSessionStorage.instance.ensureMigrated(userId);

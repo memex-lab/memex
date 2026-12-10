@@ -364,7 +364,7 @@ class BackupService {
       lock.execute('BEGIN IMMEDIATE');
       return await action();
     } finally {
-      lock.dispose();
+      lock.close();
     }
   }
 
@@ -514,8 +514,9 @@ class BackupService {
       await pending.rename(settingsFile.path);
       onProgress?.call('Restoring settings...');
       await _restoreSettings(stagedRestore.settings, sourceUserId);
-      if (restoredUserId != currentUserId)
+      if (restoredUserId != currentUserId) {
         await UserStorage.saveUser(restoredUserId);
+      }
       resumeUserId = restoredUserId;
       await FileSystemService.init(dataRoot);
       final fs = FileSystemService.instance;
@@ -1084,8 +1085,9 @@ class BackupService {
     if (settings.isEmpty) return;
 
     for (final entry in settings.entries) {
-      if (_includesBackupPreference(entry.key, sourceUserId))
+      if (_includesBackupPreference(entry.key, sourceUserId)) {
         await _writePreference(entry.key, entry.value);
+      }
     }
   }
 
@@ -1735,12 +1737,14 @@ Future<void> _applyStagedBackupRestore({
 Future<void> _rejectLinks(String root, String target) async {
   var current = target;
   while (true) {
-    if (await FileSystemEntity.isLink(current))
+    if (await FileSystemEntity.isLink(current)) {
       throw FileSystemException('Restore path contains a link', current);
+    }
     if (current == root) break;
     final parent = path.dirname(current);
-    if (parent == current)
+    if (parent == current) {
       throw FileSystemException('Restore path outside root', target);
+    }
     current = parent;
   }
 }
@@ -1858,8 +1862,9 @@ class _RestoreJournal {
           case 'delete':
             final blobName = step['blob'] as String?;
             if (blobName == null ||
-                !RegExp(r'^blob_[0-9]+$').hasMatch(blobName))
+                !RegExp(r'^blob_[0-9]+$').hasMatch(blobName)) {
               throw const FormatException('Invalid recovery blob name');
+            }
             final blobPath = path.join(directory.path, blobName);
             await _rejectLinks(directory.path, blobPath);
 
