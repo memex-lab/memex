@@ -405,6 +405,7 @@ class BackupService {
     required String appSupportPath,
     required String dataRoot,
     int? failAfterMutations,
+    bool recoverOnFailure = true,
   }) {
     return _applyStagedBackupRestore(
       stagingWorkspacePath: stagingWorkspacePath,
@@ -416,8 +417,10 @@ class BackupService {
       dbName: 'memex_local_test.sqlite',
       failAfterMutations: failAfterMutations,
     ).catchError((Object error, StackTrace stack) async {
-      await _recoverJournal(
-          Directory(path.join(dataRoot, _restoreJournalDirName)));
+      if (recoverOnFailure) {
+        await _recoverJournal(
+            Directory(path.join(dataRoot, _restoreJournalDirName)));
+      }
       Error.throwWithStackTrace(error, stack);
     });
   }
@@ -500,7 +503,6 @@ class BackupService {
       }
       await taskExecutor.stopAndWaitForActiveTasks();
 
-      final dataRoot = await UserStorage.resolveDataRoot(restoredUserId);
       await journal.open();
       final prefs = await UserStorage.sharedPrefs();
       final previousSettings = {
@@ -518,6 +520,10 @@ class BackupService {
         await UserStorage.saveUser(restoredUserId);
       }
       resumeUserId = restoredUserId;
+      // Storage preferences are part of the backup. Resolve the destination
+      // only after restoring them so files and the active workspace cannot
+      // end up pointing at different roots.
+      final dataRoot = await UserStorage.resolveDataRoot(restoredUserId);
       await FileSystemService.init(dataRoot);
       final fs = FileSystemService.instance;
       final workspacePath = fs.getWorkspacePath(restoredUserId);
@@ -1687,6 +1693,10 @@ Future<void> _applyStagedBackupRestore({
       }
       await checkpoint();
       final target = File(targetPath);
+      await journal.createParentDirectories(
+        root: workspacePath,
+        target: target.parent.path,
+      );
       await journal.recordFile(target);
       await _moveFileReplacing(entity, targetPath);
       mutations += 1;
@@ -1787,6 +1797,33 @@ class _RestoreJournal {
     await _append({'op': 'replace', 'path': target.path, 'blob': blobName});
   }
 
+  Future<void> createParentDirectories({
+    required String root,
+    required String target,
+  }) async {
+    final missing = <String>[];
+    var current = target;
+    while (current != root) {
+      if (!path.isWithin(root, current)) {
+        throw FileSystemException('Restore directory outside root', current);
+      }
+      if (await FileSystemEntity.type(current, followLinks: false) !=
+          FileSystemEntityType.notFound) {
+        break;
+      }
+      missing.add(current);
+      current = path.dirname(current);
+    }
+    if (await FileSystemEntity.type(root, followLinks: false) ==
+        FileSystemEntityType.notFound) {
+      missing.add(root);
+    }
+    for (final directoryPath in missing.reversed) {
+      await _append({'op': 'mkdir', 'path': directoryPath});
+      await Directory(directoryPath).create();
+    }
+  }
+
   Future<void> deletedDirectory(String targetPath) async {
     await _append({'op': 'rmdir', 'path': targetPath});
   }
@@ -1842,7 +1879,8 @@ class _RestoreJournal {
         if (trimmed.isEmpty) continue;
         final step = jsonDecode(trimmed) as Map<String, dynamic>;
         final targetPath = step['path'] as String;
-        final isWorkspaceFile = path.isWithin(workspace, targetPath);
+        final isWorkspaceFile =
+            targetPath == workspace || path.isWithin(workspace, targetPath);
         if (targetPath != path.normalize(targetPath) ||
             (!isWorkspaceFile && !databaseFiles.contains(targetPath))) {
           throw const FormatException(
@@ -1855,6 +1893,9 @@ class _RestoreJournal {
         await _rejectLinks(
             root, isLinkStep ? path.dirname(targetPath) : targetPath);
         switch (step['op']) {
+          case 'mkdir':
+            final created = Directory(targetPath);
+            if (await created.exists()) await created.delete();
           case 'create':
             final created = File(targetPath);
             if (await created.exists()) await created.delete();
