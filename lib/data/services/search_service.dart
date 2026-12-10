@@ -35,7 +35,6 @@ class SearchService {
   final Logger _logger = getLogger('SearchService');
 
   bool _initialized = false;
-  Future<void>? _migrationRebuild;
 
   // ---------------------------------------------------------------------------
   // Initialization
@@ -49,9 +48,19 @@ class SearchService {
   /// background so historical data gets indexed.
   void init(String userId) {
     _initializeSubscriptions(userId);
-    unawaited(_rebuildAfterMigration(userId).catchError((Object error) {
-      _logger.warning('Post-migration FTS rebuild failed: $error');
-    }));
+    if (AppDatabase.isInitialized && AppDatabase.instance.needsFtsRebuild) {
+      final database = AppDatabase.instance;
+      final fileSystem = FileSystemService.instance;
+      database.clearFtsRebuildFlag();
+      unawaited(Future(() async {
+        try {
+          await _rebuildAll(userId, database.searchDao, fileSystem);
+          _logger.info('Post-migration FTS rebuild completed');
+        } catch (error) {
+          _logger.warning('Post-migration FTS rebuild failed: $error');
+        }
+      }));
+    }
   }
 
   /// Initialize search inside a short-lived background isolate.
@@ -61,7 +70,15 @@ class SearchService {
   /// flag and leave historical records absent from the index.
   Future<void> initForBackground(String userId) async {
     _initializeSubscriptions(userId);
-    await _rebuildAfterMigration(userId);
+    if (!AppDatabase.isInitialized || !AppDatabase.instance.needsFtsRebuild) {
+      return;
+    }
+    final database = AppDatabase.instance;
+    final fileSystem = FileSystemService.instance;
+    _logger.info('FTS tables newly created via migration — rebuilding index');
+    await _rebuildAll(userId, database.searchDao, fileSystem);
+    database.clearFtsRebuildFlag();
+    _logger.info('Post-migration FTS rebuild completed');
   }
 
   void _initializeSubscriptions(String userId) {
@@ -69,23 +86,6 @@ class SearchService {
     _initialized = true;
     _subscribeToDataChanges();
     _bridgeFileOperationEvents(userId);
-  }
-
-  Future<void> _rebuildAfterMigration(String userId) {
-    if (!AppDatabase.isInitialized || !AppDatabase.instance.needsFtsRebuild) {
-      return Future<void>.value();
-    }
-    return _migrationRebuild ??= _runMigrationRebuild(userId).whenComplete(() {
-      _migrationRebuild = null;
-    });
-  }
-
-  Future<void> _runMigrationRebuild(String userId) async {
-    final database = AppDatabase.instance;
-    _logger.info('FTS tables newly created via migration — rebuilding index');
-    await rebuildAll(userId);
-    database.clearFtsRebuildFlag();
-    _logger.info('Post-migration FTS rebuild completed');
   }
 
   /// Reset state on logout so the next login re-initializes.
@@ -305,20 +305,32 @@ class SearchService {
 
   /// Rebuild all FTS indexes from scratch (cards + PKM files).
   Future<void> rebuildAll(String userId) async {
-    await rebuildCardFtsIndex(userId);
-    await rebuildPkmFtsIndex(userId);
+    if (!AppDatabase.isInitialized) return;
+    final dao = AppDatabase.instance.searchDao;
+    final fs = FileSystemService.instance;
+    await _rebuildAll(userId, dao, fs);
+  }
+
+  Future<void> _rebuildAll(
+      String userId, SearchDao dao, FileSystemService fs) async {
+    await _rebuildCardFtsIndex(userId, dao, fs);
+    await _rebuildPkmFtsIndex(userId, dao, fs);
   }
 
   /// Rebuild the card FTS index by scanning all card files independently.
   Future<void> rebuildCardFtsIndex(String userId) async {
     final dao = _dao;
     if (dao == null) return;
+    await _rebuildCardFtsIndex(userId, dao, FileSystemService.instance);
+  }
+
+  Future<void> _rebuildCardFtsIndex(
+      String userId, SearchDao dao, FileSystemService fs) async {
     _logger.info('Rebuilding card FTS index for user $userId');
 
     // Ensure jieba is loaded for tokenization during rebuild
     await JiebaSegmenter.instance.ensureLoaded();
     await dao.clearCardFts();
-    final fs = FileSystemService.instance;
     final cardFiles = await fs.listAllCardFiles(userId);
 
     int count = 0;
@@ -350,12 +362,16 @@ class SearchService {
   Future<void> rebuildPkmFtsIndex(String userId) async {
     final dao = _dao;
     if (dao == null) return;
+    await _rebuildPkmFtsIndex(userId, dao, FileSystemService.instance);
+  }
+
+  Future<void> _rebuildPkmFtsIndex(
+      String userId, SearchDao dao, FileSystemService fs) async {
     _logger.info('Rebuilding PKM FTS index for user $userId');
 
     // Ensure jieba is loaded for tokenization during rebuild
     await JiebaSegmenter.instance.ensureLoaded();
     await dao.clearPkmFts();
-    final fs = FileSystemService.instance;
     final pkmPath = fs.getPkmPath(userId);
     final dir = Directory(pkmPath);
     if (!await dir.exists()) return;

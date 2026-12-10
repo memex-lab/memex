@@ -172,6 +172,47 @@ void main() {
         await AppDatabase.instance.searchDao.searchCards('historical');
     expect(indexed.map((row) => row['fact_id']), contains(factId));
   });
+
+  test('a new user does not join the previous user migration rebuild',
+      () async {
+    await FileSystemService.init(root.path);
+    await AppDatabase.init(userId);
+    AppDatabase.instance.requireFtsRebuildForTesting();
+
+    // Foreground initialization schedules its rebuild. Switch accounts before
+    // that scheduled work gets a chance to start.
+    SearchService.instance.init(userId);
+    SearchService.instance.reset();
+    await AppDatabase.closeCurrent();
+
+    const nextUser = 'next-background-user';
+    const nextFact = '2026/12/06.md#ts_2';
+    await AppDatabase.init(nextUser);
+    AppDatabase.instance.requireFtsRebuildForTesting();
+    expect(
+      await FileSystemService.instance.safeWriteCardFile(
+        nextUser,
+        nextFact,
+        const CardData(
+          factId: nextFact,
+          timestamp: 1765008000,
+          status: 'completed',
+          title: 'Second account marker',
+          fact: 'independent migration rebuild',
+          tags: [],
+          uiConfigs: [],
+        ),
+      ),
+      isTrue,
+    );
+
+    await SearchService.instance.initForBackground(nextUser);
+
+    expect(AppDatabase.instance.needsFtsRebuild, isFalse);
+    final indexed =
+        await AppDatabase.instance.searchDao.searchCards('independent');
+    expect(indexed.map((row) => row['fact_id']), contains(nextFact));
+  });
 }
 
 Map<String, String> _dependencyConditions(String? encoded) {
