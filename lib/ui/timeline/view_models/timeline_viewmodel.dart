@@ -314,7 +314,18 @@ class TimelineViewModel extends ChangeNotifier {
 
   void _handleBackupRestored(EventBusMessage message) {
     if (message is! BackupRestoredMessage) return;
-    unawaited(loadCards(refresh: true));
+    unawaited(_reloadRestoredTimeline());
+  }
+
+  Future<void> _reloadRestoredTimeline() async {
+    await fetchTags();
+    if (_disposed) return;
+    if (viewMode == TimelineViewMode.timeline &&
+        activeFilter != 'all' &&
+        !tags.any((tag) => tag.name == activeFilter)) {
+      setActiveFilter('all');
+    }
+    await loadCards(refresh: true);
   }
 
   void _handleCardAdded(EventBusMessage message) {
@@ -670,9 +681,13 @@ class TimelineViewModel extends ChangeNotifier {
     });
   }
 
+  int _tagRequest = 0;
+
   Future<void> fetchTags() async {
+    final request = ++_tagRequest;
     try {
       final result = await _fetchTags();
+      if (_disposed || request != _tagRequest) return;
       final next = result.when(
         onOk: (t) => t,
         onError: (_, __) => <TagModel>[],
@@ -680,6 +695,7 @@ class TimelineViewModel extends ChangeNotifier {
       if (_sameTimelineTags(tags, next)) return;
       tags = next;
     } catch (e, stackTrace) {
+      if (_disposed || request != _tagRequest) return;
       _logger.warning('Failed to fetch timeline tags: $e', e, stackTrace);
       if (tags.isEmpty) return;
       tags = <TagModel>[];
