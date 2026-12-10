@@ -1240,6 +1240,8 @@
   "yesterday": "Hier",
   "showInsightTextTitle": "Afficher le commentaire insight de Memex",
   "showInsightTextDesc": "Indique s'il faut afficher l'insight Memex comme commentaire épinglé dans la section commentaires du détail de la carte.",
+  "enableCharacterAutonomyTitle": "Perception et prise de contact",
+  "enableCharacterAutonomyDesc": "Autorisez votre compagnon à mémoriser les nouvelles entrées en arrière-plan et à décider quand vous écrire.",
   "enableCharacterCommentTitle": "Commentaire automatique des personnages",
   "enableCharacterCommentDesc": "Les personnages commentent automatiquement les nouveaux enregistrements.",
   "maxCommentCharactersTitle": "Nombre max de personnages commentateurs",

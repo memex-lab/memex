@@ -1240,6 +1240,8 @@
   "yesterday": "Hôm qua",
   "showInsightTextTitle": "Hiển thị bình luận insight Memex",
   "showInsightTextDesc": "Có hiển thị insight Memex dưới dạng bình luận ghim trong phần bình luận chi tiết thẻ.",
+  "enableCharacterAutonomyTitle": "Nhận biết của nhân vật và chủ động liên hệ",
+  "enableCharacterAutonomyDesc": "Cho phép người bạn đồng hành ghi nhớ các mục mới trong nền và quyết định khi nào nên nhắn cho bạn.",
   "enableCharacterCommentTitle": "Tự động bình luận nhân vật",
   "enableCharacterCommentDesc": "Nhân vật tự động bình luận trên bản ghi mới.",
   "maxCommentCharactersTitle": "Số ký tự bình luận tối đa",

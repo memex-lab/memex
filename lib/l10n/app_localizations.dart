@@ -4960,6 +4960,18 @@ abstract class AppLocalizations {
   /// **'Whether to show the Memex insight as a pinned comment in the card detail comment section.'**
   String get showInsightTextDesc;
 
+  /// No description provided for @enableCharacterAutonomyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Character perception and proactive contact'**
+  String get enableCharacterAutonomyTitle;
+
+  /// No description provided for @enableCharacterAutonomyDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Let your companion remember new entries in the background and decide when to reach out.'**
+  String get enableCharacterAutonomyDesc;
+
   /// No description provided for @enableCharacterCommentTitle.
   ///
   /// In en, this message translates to:

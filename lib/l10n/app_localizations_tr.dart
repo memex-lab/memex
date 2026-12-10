@@ -2744,6 +2744,14 @@ class AppLocalizationsTr extends AppLocalizations {
       'Kart ayrıntısı yorum bölümünde Memex öngörüsünün sabitlenmiş yorum olarak gösterilip gösterilmeyeceği.';
 
   @override
+  String get enableCharacterAutonomyTitle =>
+      'Karakter algısı ve kendiliğinden iletişim';
+
+  @override
+  String get enableCharacterAutonomyDesc =>
+      'Yoldaşınızın yeni kayıtları arka planda hatırlamasına ve size ne zaman yazacağına karar vermesine izin verin.';
+
+  @override
   String get enableCharacterCommentTitle => 'Karakter otomatik yorumu';
 
   @override

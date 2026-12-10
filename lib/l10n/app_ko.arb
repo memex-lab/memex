@@ -1240,6 +1240,8 @@
   "yesterday": "어제",
   "showInsightTextTitle": "Memex 인사이트 댓글 표시",
   "showInsightTextDesc": "카드 세부 댓글 섹션에서 Memex 인사이트를 고정 댓글로 표시할지 여부입니다.",
+  "enableCharacterAutonomyTitle": "캐릭터의 기록 인식 및 먼저 연락하기",
+  "enableCharacterAutonomyDesc": "동반자가 백그라운드에서 새 기록을 기억하고 언제 먼저 연락할지 결정하도록 합니다.",
   "enableCharacterCommentTitle": "캐릭터 자동 댓글",
   "enableCharacterCommentDesc": "캐릭터가 새 기록에 자동으로 댓글을 남깁니다.",
   "maxCommentCharactersTitle": "댓글 캐릭터 최대 수",

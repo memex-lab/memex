@@ -1240,6 +1240,8 @@
   "yesterday": "Yesterday",
   "showInsightTextTitle": "Show Memex insight comment",
   "showInsightTextDesc": "Whether to show the Memex insight as a pinned comment in the card detail comment section.",
+  "enableCharacterAutonomyTitle": "Character perception and proactive contact",
+  "enableCharacterAutonomyDesc": "Let your companion remember new entries in the background and decide when to reach out.",
   "enableCharacterCommentTitle": "Character auto-comment",
   "enableCharacterCommentDesc": "Characters automatically comment on new records.",
   "maxCommentCharactersTitle": "Max commenting characters",

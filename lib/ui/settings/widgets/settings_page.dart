@@ -22,7 +22,9 @@ import 'package:memex/data/repositories/memex_router.dart';
 import 'package:memex/main.dart' show rootShellKey;
 
 class SettingsPage extends StatefulWidget {
-  const SettingsPage({super.key});
+  final MemexRouter? router;
+
+  const SettingsPage({super.key, this.router});
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -34,6 +36,8 @@ class _SettingsPageState extends State<SettingsPage> {
   String _localSpeechEngine = LocalSpeechEngines.senseVoice;
   String _localSpeechLanguage = localSpeechLanguageAuto;
   bool _analyzeVocalTone = false;
+  MemexRouter get _router => widget.router ?? MemexRouter();
+  bool _canEditCommentSettings = false;
   CommentSettings _commentSettings = const CommentSettings();
 
   @override
@@ -48,7 +52,7 @@ class _SettingsPageState extends State<SettingsPage> {
     final localSpeechEngine = await UserStorage.getLocalSpeechEngine();
     final localSpeechLanguage = await UserStorage.getLocalSpeechLanguage();
     final analyzeVocalTone = await UserStorage.getAnalyzeVocalTone();
-    final commentSettings = await MemexRouter().getCommentSettings();
+    final commentSettings = await _router.getCommentSettings();
     if (mounted) {
       setState(() {
         _currentLocaleTag = UserStorage.localeTag(
@@ -59,6 +63,7 @@ class _SettingsPageState extends State<SettingsPage> {
         _localSpeechLanguage = localSpeechLanguage;
         _analyzeVocalTone = analyzeVocalTone;
         _commentSettings = commentSettings;
+        _canEditCommentSettings = true;
       });
     }
   }
@@ -117,27 +122,21 @@ class _SettingsPageState extends State<SettingsPage> {
     }
   }
 
-  Future<void> _updateShowInsightText(bool value) async {
-    final updated = _commentSettings.copyWith(showInsightText: value);
-    await MemexRouter().saveCommentSettings(updated);
-    if (mounted) {
-      setState(() => _commentSettings = updated);
-    }
-  }
-
-  Future<void> _updateEnableCharacterComment(bool value) async {
-    final updated = _commentSettings.copyWith(enableCharacterComment: value);
-    await MemexRouter().saveCommentSettings(updated);
-    if (mounted) {
-      setState(() => _commentSettings = updated);
-    }
-  }
-
-  Future<void> _updateMaxCommentCharacters(int value) async {
-    final updated = _commentSettings.copyWith(maxCommentCharacters: value);
-    await MemexRouter().saveCommentSettings(updated);
-    if (mounted) {
-      setState(() => _commentSettings = updated);
+  Future<void> _saveCommentSettings(CommentSettings updated) async {
+    if (!_canEditCommentSettings) return;
+    setState(() => _canEditCommentSettings = false);
+    try {
+      await _router.saveCommentSettings(updated);
+      if (mounted) setState(() => _commentSettings = updated);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+              content: Text(UserStorage.l10n.saveFailed(error.toString()))),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _canEditCommentSettings = true);
     }
   }
 
@@ -284,7 +283,10 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
               ),
               value: _commentSettings.showInsightText,
-              onChanged: _updateShowInsightText,
+              onChanged: _canEditCommentSettings
+                  ? (v) => _saveCommentSettings(
+                      _commentSettings.copyWith(showInsightText: v))
+                  : null,
             ),
           ),
           const SizedBox(height: 16),
@@ -317,7 +319,10 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
               ),
               value: _commentSettings.enableCharacterComment,
-              onChanged: _updateEnableCharacterComment,
+              onChanged: _canEditCommentSettings
+                  ? (v) => _saveCommentSettings(
+                      _commentSettings.copyWith(enableCharacterComment: v))
+                  : null,
             ),
           ),
           // Max comment characters slider (only visible when comments are enabled)
@@ -398,12 +403,50 @@ class _SettingsPageState extends State<SettingsPage> {
                     max: 5,
                     divisions: 4,
                     activeColor: AppColors.primary,
-                    onChanged: (v) => _updateMaxCommentCharacters(v.round()),
+                    onChanged: _canEditCommentSettings
+                        ? (v) => _saveCommentSettings(_commentSettings.copyWith(
+                            maxCommentCharacters: v.round()))
+                        : null,
                   ),
                 ],
               ),
             ),
           ],
+          const SizedBox(height: 16),
+          _SwitchCard(
+            child: SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              secondary: const Icon(
+                Icons.psychology_outlined,
+                color: AppColors.primary,
+                size: 22,
+              ),
+              title: Text(
+                UserStorage.l10n.enableCharacterAutonomyTitle,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w500,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              subtitle: Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  UserStorage.l10n.enableCharacterAutonomyDesc,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: Colors.grey[600],
+                    height: 1.4,
+                  ),
+                ),
+              ),
+              value: _commentSettings.enableCharacterAutonomy,
+              onChanged: _canEditCommentSettings
+                  ? (v) => _saveCommentSettings(
+                      _commentSettings.copyWith(enableCharacterAutonomy: v))
+                  : null,
+            ),
+          ),
           // Data Storage (iOS only — Android has no storage options to choose)
           if (Platform.isIOS) ...[
             const SizedBox(height: 16),

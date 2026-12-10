@@ -2721,6 +2721,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'Whether to show the Memex insight as a pinned comment in the card detail comment section.';
 
   @override
+  String get enableCharacterAutonomyTitle =>
+      'Character perception and proactive contact';
+
+  @override
+  String get enableCharacterAutonomyDesc =>
+      'Let your companion remember new entries in the background and decide when to reach out.';
+
+  @override
   String get enableCharacterCommentTitle => 'Character auto-comment';
 
   @override

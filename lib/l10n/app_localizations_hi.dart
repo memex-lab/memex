@@ -2730,6 +2730,13 @@ class AppLocalizationsHi extends AppLocalizations {
       'कार्ड विवरण टिप्पणी सेक्शन में Memex अंतर्दृष्टि को पिन की गई टिप्पणी के रूप में दिखाना है या नहीं।';
 
   @override
+  String get enableCharacterAutonomyTitle => 'पात्र की समझ और संपर्क की पहल';
+
+  @override
+  String get enableCharacterAutonomyDesc =>
+      'अपने साथी को पृष्ठभूमि में नई प्रविष्टियाँ याद रखने और यह तय करने दें कि आपको कब संदेश भेजना है।';
+
+  @override
   String get enableCharacterCommentTitle => 'चरित्र स्वचालित टिप्पणी चालू करें';
 
   @override

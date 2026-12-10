@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:path/path.dart' as path;
 import 'package:yaml/yaml.dart';
+import 'package:uuid/uuid.dart';
 import 'package:memex/data/services/file_system_service.dart';
 import 'package:memex/utils/logger.dart';
 
@@ -17,11 +18,13 @@ import 'package:memex/utils/logger.dart';
 class CommentSettings {
   final bool showInsightText;
   final bool enableCharacterComment;
+  final bool enableCharacterAutonomy;
   final int maxCommentCharacters;
 
   const CommentSettings({
     this.showInsightText = true,
     this.enableCharacterComment = true,
+    this.enableCharacterAutonomy = true,
     this.maxCommentCharacters = 1,
   });
 
@@ -29,6 +32,8 @@ class CommentSettings {
     return CommentSettings(
       showInsightText: yaml['show_insight_text'] as bool? ?? true,
       enableCharacterComment: yaml['enable_character_comment'] as bool? ?? true,
+      enableCharacterAutonomy:
+          yaml['enable_character_autonomy'] as bool? ?? true,
       maxCommentCharacters: yaml['max_comment_characters'] as int? ?? 1,
     );
   }
@@ -36,18 +41,22 @@ class CommentSettings {
   String toYaml() {
     return 'show_insight_text: $showInsightText\n'
         'enable_character_comment: $enableCharacterComment\n'
+        'enable_character_autonomy: $enableCharacterAutonomy\n'
         'max_comment_characters: $maxCommentCharacters\n';
   }
 
   CommentSettings copyWith({
     bool? showInsightText,
     bool? enableCharacterComment,
+    bool? enableCharacterAutonomy,
     int? maxCommentCharacters,
   }) {
     return CommentSettings(
       showInsightText: showInsightText ?? this.showInsightText,
       enableCharacterComment:
           enableCharacterComment ?? this.enableCharacterComment,
+      enableCharacterAutonomy:
+          enableCharacterAutonomy ?? this.enableCharacterAutonomy,
       maxCommentCharacters: maxCommentCharacters ?? this.maxCommentCharacters,
     );
   }
@@ -57,6 +66,9 @@ class CommentSettings {
 /// Path is defined in [FileSystemService.getCommentSettingsPath].
 class CommentSettingsService {
   static final _logger = getLogger('CommentSettingsService');
+
+  static Future<bool> isCharacterAutonomyEnabled(String userId) async =>
+      (await load(userId)).enableCharacterAutonomy;
 
   /// Load comment settings for a user. Returns defaults if file doesn't exist.
   static Future<CommentSettings> load(String userId) async {
@@ -89,9 +101,17 @@ class CommentSettingsService {
       if (!await dir.exists()) {
         await dir.create(recursive: true);
       }
-      await File(filePath).writeAsString(settings.toYaml());
+      // A background isolate can read the preference during a foreground save.
+      final temp = File('$filePath.${const Uuid().v4()}.tmp');
+      try {
+        await temp.writeAsString(settings.toYaml(), flush: true);
+        await temp.rename(filePath);
+      } finally {
+        if (await temp.exists()) await temp.delete();
+      }
     } catch (e) {
       _logger.warning('Failed to save comment settings: $e');
+      rethrow;
     }
   }
 }

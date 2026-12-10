@@ -2715,6 +2715,14 @@ class AppLocalizationsVi extends AppLocalizations {
       'Có hiển thị insight Memex dưới dạng bình luận ghim trong phần bình luận chi tiết thẻ.';
 
   @override
+  String get enableCharacterAutonomyTitle =>
+      'Nhận biết của nhân vật và chủ động liên hệ';
+
+  @override
+  String get enableCharacterAutonomyDesc =>
+      'Cho phép người bạn đồng hành ghi nhớ các mục mới trong nền và quyết định khi nào nên nhắn cho bạn.';
+
+  @override
   String get enableCharacterCommentTitle => 'Tự động bình luận nhân vật';
 
   @override
