@@ -608,6 +608,35 @@ void main() {
     expect(await File(backupPath).exists(), isTrue);
   });
 
+  test(
+      'failure after replacing files recovers the prior workspace and database',
+      () async {
+    const user = 'backup-service-user';
+    final note = File(p.join(
+        FileSystemService.instance.getWorkspacePath(user), 'Cards', 'card.md'));
+    await AppDatabase.init(user);
+    addTearDown(AppDatabase.closeCurrent);
+    await AppDatabase.instance
+        .customStatement('CREATE TABLE prior_state (value TEXT)');
+    final backup = await BackupService.createBackup(
+        outputDirectory: p.join(tempDir.path, 'Snapshots'));
+    await AppDatabase.instance
+        .customStatement("INSERT INTO prior_state VALUES ('current')");
+    await note.writeAsString('before restore');
+    await expectLater(
+        BackupService.restoreBackup(backup, onProgress: (status) {
+          if (status == 'Rebuilding cache...') throw StateError('interrupted');
+        }),
+        throwsStateError);
+    expect(await note.readAsString(), 'before restore');
+    expect(
+        (await AppDatabase.instance
+                .customSelect('SELECT value FROM prior_state')
+                .getSingle())
+            .data['value'],
+        'current');
+  });
+
   test('restore stages and applies workspace files from backup', () async {
     final exportedDir = Directory(p.join(tempDir.path, 'ExportedBackups'));
     final backupPath = await BackupService.createBackup(
@@ -1028,6 +1057,27 @@ void main() {
     );
   });
 
+  test('rollback rejects a journal step outside the recorded targets',
+      () async {
+    final note = File(p.join(tempDir.path, 'live', 'note.md'));
+    await note.create(recursive: true);
+    await note.writeAsString('before');
+    final source = File(p.join(tempDir.path, 'incoming.md'));
+    await source.writeAsString('after');
+    await BackupService.leaveInterruptedReplaceForTesting(
+        sourcePath: source.path, targetPath: note.path);
+    final unrelated = File(p.join(tempDir.path, 'unrelated.md'));
+    await unrelated.writeAsString('keep');
+    await File(p.join(tempDir.path, '.memex_restore_journal', 'steps.jsonl'))
+        .writeAsString(
+            '${jsonEncode({'op': 'create', 'path': unrelated.path})}\n',
+            mode: FileMode.append,
+            flush: true);
+    await expectLater(
+        BackupService.recoverInterruptedRestore(), throwsFormatException);
+    expect(await unrelated.readAsString(), 'keep');
+  });
+
   test('startup rolls back a restore that died before it committed', () async {
     final note = File(p.join(tempDir.path, 'live', 'note.md'));
     await note.create(recursive: true);
@@ -1038,11 +1088,12 @@ void main() {
     await BackupService.leaveInterruptedReplaceForTesting(
       sourcePath: source.path,
       targetPath: note.path,
-      dataRoot: tempDir.path,
     );
     expect(await note.readAsString(), 'archive');
 
-    await BackupService.recoverInterruptedRestore(tempDir.path);
+    await File(p.join(tempDir.path, '.memex_restore_journal', 'steps.jsonl'))
+        .writeAsString('{"op":', mode: FileMode.append, flush: true);
+    await BackupService.recoverInterruptedRestore();
     expect(await note.readAsString(), 'current');
     expect(
       await Directory(p.join(tempDir.path, '.memex_restore_journal')).exists(),

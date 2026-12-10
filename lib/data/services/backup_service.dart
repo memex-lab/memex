@@ -22,6 +22,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
 import 'package:synchronized/synchronized.dart';
+import 'package:sqlite3/sqlite3.dart' show sqlite3;
 
 /// Keys to exclude from backup (Flutter internals, not user data).
 const _excludePrefKeys = <String>{'flutter.'};
@@ -351,10 +352,48 @@ class BackupService {
     return outputPath;
   }
 
-  /// Undo a restore that stopped before it committed. A finished restore
-  /// leaves nothing to undo.
-  static Future<void> recoverInterruptedRestore(String dataRoot) {
-    return _RestoreJournal.recover(_RestoreJournal.forDataRoot(dataRoot));
+  static Future<Directory> _journalDirectory() async => Directory(path.join(
+      (await getApplicationSupportDirectory()).path, _restoreJournalDirName));
+
+  // SQLite owns the lock across isolates and processes and releases it on death.
+  static Future<T> _withRestoreLock<T>(
+      Directory journal, Future<T> Function() action) async {
+    await journal.parent.create(recursive: true);
+    final lock = sqlite3.open('${journal.path}.lock.sqlite');
+    try {
+      lock.execute('BEGIN IMMEDIATE');
+      return await action();
+    } finally {
+      lock.dispose();
+    }
+  }
+
+  static Future<void> recoverInterruptedRestore() async {
+    final dir = await _journalDirectory();
+    if (!await dir.exists()) return;
+    await _withRestoreLock(dir, () => _recoverJournal(dir));
+  }
+
+  static Future<void> _recoverJournal(Directory dir) async {
+    if (!await dir.exists()) return;
+    final journal = _RestoreJournal(dir);
+    if (!await File(path.join(dir.path, _restoreJournalCommitted)).exists()) {
+      await journal.undoFiles();
+      final saved = File(path.join(dir.path, 'preferences.json'));
+      if (await saved.exists()) {
+        final old =
+            jsonDecode(await saved.readAsString()) as Map<String, dynamic>;
+        final prefs = await UserStorage.sharedPrefs();
+        for (final entry in old.entries) {
+          if (entry.value == null) {
+            await prefs.remove(entry.key);
+          } else {
+            await _writePreference(entry.key, entry.value);
+          }
+        }
+      }
+    }
+    await journal.discard();
   }
 
   @visibleForTesting
@@ -374,8 +413,13 @@ class BackupService {
       appDocumentsPath: appDocumentsPath,
       appSupportPath: appSupportPath,
       journalPath: path.join(dataRoot, _restoreJournalDirName),
+      dbName: 'memex_local_test.sqlite',
       failAfterMutations: failAfterMutations,
-    );
+    ).catchError((Object error, StackTrace stack) async {
+      await _recoverJournal(
+          Directory(path.join(dataRoot, _restoreJournalDirName)));
+      Error.throwWithStackTrace(error, stack);
+    });
   }
 
   /// Replace one workspace file and leave the restore journal open, as if
@@ -384,13 +428,13 @@ class BackupService {
   static Future<void> leaveInterruptedReplaceForTesting({
     required String sourcePath,
     required String targetPath,
-    required String dataRoot,
   }) async {
-    final journal = _RestoreJournal(_RestoreJournal.forDataRoot(dataRoot));
+    final journal = _RestoreJournal(await _journalDirectory());
     await journal.open();
+    await journal.saveScope(
+        workspace: path.dirname(targetPath), databaseFiles: const []);
     final target = File(targetPath);
-    final previous = await target.exists() ? await target.readAsBytes() : null;
-    await journal.replaced(targetPath: targetPath, previousBytes: previous);
+    await journal.recordFile(target);
     await _moveFileReplacing(File(sourcePath), targetPath);
   }
 
@@ -401,11 +445,18 @@ class BackupService {
     String backupFilePath, {
     void Function(String status)? onProgress,
   }) async {
+    final journalDir = await _journalDirectory();
+    return _withRestoreLock(journalDir, () async {
+      await _recoverJournal(journalDir);
+      return _restoreBackup(backupFilePath, journalDir, onProgress);
+    });
+  }
+
+  static Future<bool> _restoreBackup(String backupFilePath,
+      Directory journalDir, void Function(String)? onProgress) async {
     final currentUserId = await UserStorage.getUserId();
     if (currentUserId == null) throw Exception('No user logged in');
-    await recoverInterruptedRestore(
-      await UserStorage.resolveDataRoot(currentUserId),
-    );
+    final journal = _RestoreJournal(journalDir);
     final taskExecutor = LocalTaskExecutor.instance;
     final backgroundCoordinator = AgentBackgroundCoordinator.instance;
     final shouldResumeTaskExecutor = taskExecutor.isRunning;
@@ -447,20 +498,25 @@ class BackupService {
       if (shouldResumeBackgroundCoordinator) {
         await backgroundCoordinator.stop();
       }
-      if (shouldResumeTaskExecutor) {
-        await taskExecutor.stopAndWaitForActiveTasks();
-      }
+      await taskExecutor.stopAndWaitForActiveTasks();
 
-      // 1. Restore settings FIRST to get the correct userId and data root.
+      final dataRoot = await UserStorage.resolveDataRoot(restoredUserId);
+      await journal.open();
+      final prefs = await UserStorage.sharedPrefs();
+      final previousSettings = {
+        for (final key in stagedRestore.settings.keys)
+          if (_includesBackupPreference(key, sourceUserId)) key: prefs.get(key),
+        UserStorage.userIdPreferenceKey: currentUserId,
+      };
+      final settingsFile = File(path.join(journalDir.path, 'preferences.json'));
+      final pending = File('${settingsFile.path}.tmp');
+      await pending.writeAsString(jsonEncode(previousSettings), flush: true);
+      await pending.rename(settingsFile.path);
       onProgress?.call('Restoring settings...');
       await _restoreSettings(stagedRestore.settings, sourceUserId);
-      if (restoredUserId != currentUserId) {
+      if (restoredUserId != currentUserId)
         await UserStorage.saveUser(restoredUserId);
-      }
-
       resumeUserId = restoredUserId;
-      final dataRoot = await UserStorage.resolveDataRoot(restoredUserId);
-      await recoverInterruptedRestore(dataRoot);
       await FileSystemService.init(dataRoot);
       final fs = FileSystemService.instance;
       final workspacePath = fs.getWorkspacePath(restoredUserId);
@@ -472,7 +528,7 @@ class BackupService {
       if (AppDatabase.isInitialized) {
         databaseClosedForRestore = true;
         backgroundDatabaseUserId = null;
-        await AppDatabase.instance.close();
+        await AppDatabase.closeCurrent();
       }
 
       // 3. Apply staged workspace and DB files in a background isolate.
@@ -484,7 +540,8 @@ class BackupService {
           workspacePath: workspacePath,
           appDocumentsPath: appDir.path,
           appSupportPath: supportDir.path,
-          journalPath: path.join(dataRoot, _restoreJournalDirName),
+          journalPath: journalDir.path,
+          dbName: 'memex_local_$restoredUserId.sqlite',
         ),
       );
       try {
@@ -508,6 +565,12 @@ class BackupService {
       // 4. Rebuild card cache
       onProgress?.call('Rebuilding cache...');
       await fs.rebuildCardCache(restoredUserId);
+      await journal.markCommitted();
+      try {
+        await journal.discard();
+      } catch (error) {
+        _logger.warning('Committed restore journal cleanup deferred: $error');
+      }
       await _resumeBackgroundWork(
         taskExecutor: taskExecutor,
         backgroundCoordinator: backgroundCoordinator,
@@ -526,6 +589,17 @@ class BackupService {
       return true;
     } catch (e, stack) {
       _logger.severe('Restore failed: $e', e, stack);
+      if (await journalDir.exists() &&
+          !await File(path.join(journalDir.path, _restoreJournalCommitted))
+              .exists()) {
+        await AppDatabase.closeCurrent();
+        databaseClosedForRestore = true;
+        backgroundDatabaseUserId = null;
+        await _recoverJournal(journalDir);
+        resumeUserId = currentUserId;
+        await FileSystemService.init(
+            await UserStorage.resolveDataRoot(currentUserId));
+      }
       if (databaseClosedForRestore ||
           ((shouldResumeTaskExecutor || shouldResumeBackgroundCoordinator) &&
               backgroundDatabaseUserId != resumeUserId)) {
@@ -995,7 +1069,12 @@ class BackupService {
       throw const InvalidBackupFileException(
           'Backup account IDs do not match.');
     }
-    return manifestId ?? settingsId;
+    final id = manifestId ?? settingsId;
+    if (id != null &&
+        (path.basename(id) != id || id.contains(r'\') || id.contains('\x00'))) {
+      throw const InvalidBackupFileException('Invalid backup account ID.');
+    }
+    return id;
   }
 
   static Future<void> _restoreSettings(
@@ -1004,21 +1083,24 @@ class BackupService {
   ) async {
     if (settings.isEmpty) return;
 
-    final prefs = await UserStorage.sharedPrefs();
     for (final entry in settings.entries) {
-      if (!_includesBackupPreference(entry.key, sourceUserId)) continue;
-      final value = entry.value;
-      if (value is String) {
-        await prefs.setString(entry.key, value);
-      } else if (value is int) {
-        await prefs.setInt(entry.key, value);
-      } else if (value is double) {
-        await prefs.setDouble(entry.key, value);
-      } else if (value is bool) {
-        await prefs.setBool(entry.key, value);
-      } else if (value is List && value.every((item) => item is String)) {
-        await prefs.setStringList(entry.key, value.cast<String>());
-      }
+      if (_includesBackupPreference(entry.key, sourceUserId))
+        await _writePreference(entry.key, entry.value);
+    }
+  }
+
+  static Future<void> _writePreference(String key, dynamic value) async {
+    final prefs = await UserStorage.sharedPrefs();
+    if (value is String) {
+      await prefs.setString(key, value);
+    } else if (value is int) {
+      await prefs.setInt(key, value);
+    } else if (value is double) {
+      await prefs.setDouble(key, value);
+    } else if (value is bool) {
+      await prefs.setBool(key, value);
+    } else if (value is List && value.every((item) => item is String)) {
+      await prefs.setStringList(key, value.cast<String>());
     }
   }
 
@@ -1558,10 +1640,11 @@ Future<void> _applyStagedBackupRestore({
   required String appDocumentsPath,
   required String appSupportPath,
   required String journalPath,
+  required String dbName,
   int? failAfterMutations,
 }) async {
   final journal = _RestoreJournal(Directory(journalPath));
-  await journal.open();
+  await journal.directory.create(recursive: true);
   var mutations = 0;
 
   Future<void> checkpoint() async {
@@ -1570,92 +1653,95 @@ Future<void> _applyStagedBackupRestore({
     }
   }
 
-  try {
-    final stagingWorkspace = Directory(stagingWorkspacePath);
-    final sourceRelPaths = <String>{};
-    if (await stagingWorkspace.exists()) {
-      await for (final entity in stagingWorkspace.list(
-        recursive: true,
-        followLinks: false,
-      )) {
-        if (entity is! File) continue;
+  const dbSuffixes = ['', '-wal', '-shm', '-journal'];
+  await journal.saveScope(workspace: workspacePath, databaseFiles: [
+    for (final root in {appDocumentsPath, appSupportPath})
+      for (final suffix in dbSuffixes) path.join(root, '$dbName$suffix'),
+  ]);
+  final stagingWorkspace = Directory(stagingWorkspacePath);
+  await _rejectLinks(path.dirname(workspacePath), workspacePath);
+  final sourceRelPaths = <String>{};
+  if (await stagingWorkspace.exists()) {
+    await for (final entity in stagingWorkspace.list(
+      recursive: true,
+      followLinks: false,
+    )) {
+      if (entity is! File) continue;
 
-        final relativePath = path.relative(
-          entity.path,
-          from: stagingWorkspacePath,
-        );
-        final targetPath =
-            path.normalize(path.join(workspacePath, relativePath));
-        if (!BackupService._isPathWithin(workspacePath, targetPath)) {
-          throw Exception('Unsafe staged workspace path: $relativePath');
-        }
-        sourceRelPaths.add(relativePath);
-        var dir = path.dirname(relativePath);
-        while (dir != '.' && dir.isNotEmpty) {
-          sourceRelPaths.add(dir);
-          dir = path.dirname(dir);
-        }
-        await checkpoint();
-        final target = File(targetPath);
-        final previous =
-            await target.exists() ? await target.readAsBytes() : null;
-        await journal.replaced(targetPath: targetPath, previousBytes: previous);
-        await _moveFileReplacing(entity, targetPath);
-        mutations += 1;
+      final relativePath = path.relative(
+        entity.path,
+        from: stagingWorkspacePath,
+      );
+      final targetPath = path.normalize(path.join(workspacePath, relativePath));
+      if (!BackupService._isPathWithin(workspacePath, targetPath)) {
+        throw Exception('Unsafe staged workspace path: $relativePath');
+      }
+      await _rejectLinks(path.dirname(workspacePath), targetPath);
+      sourceRelPaths.add(relativePath);
+      var dir = path.dirname(relativePath);
+      while (dir != '.' && dir.isNotEmpty) {
+        sourceRelPaths.add(dir);
+        dir = path.dirname(dir);
+      }
+      await checkpoint();
+      final target = File(targetPath);
+      await journal.recordFile(target);
+      await _moveFileReplacing(entity, targetPath);
+      mutations += 1;
+    }
+  }
+
+  await _removeStaleWorkspaceFiles(
+    workspacePath: workspacePath,
+    sourceRelPaths: sourceRelPaths,
+    journal: journal,
+    checkpoint: checkpoint,
+    onMutation: () => mutations += 1,
+  );
+
+  final stagingDb = Directory(stagingDbPath);
+  final incoming = File(path.join(stagingDb.path, dbName));
+  if (await stagingDb.exists()) {
+    await for (final entity in stagingDb.list(followLinks: false)) {
+      if (entity is! File || entity.path != incoming.path) {
+        throw const InvalidBackupFileException(
+            'Unexpected database in backup.');
       }
     }
-
-    await _removeStaleWorkspaceFiles(
-      workspacePath: workspacePath,
-      sourceRelPaths: sourceRelPaths,
-      journal: journal,
-      checkpoint: checkpoint,
-      onMutation: () => mutations += 1,
-    );
-
-    final stagingDb = Directory(stagingDbPath);
-    if (await stagingDb.exists()) {
-      await for (final entity in stagingDb.list(followLinks: false)) {
-        if (entity is! File) continue;
-
-        final dbFileName = path.basename(entity.path);
-        final possibleTargets = [
-          path.join(appDocumentsPath, dbFileName),
-          path.join(appSupportPath, dbFileName),
-        ];
-        var targetPath = possibleTargets.last;
-        for (final candidate in possibleTargets) {
-          if (await File(candidate).exists()) {
-            targetPath = candidate;
-            break;
-          }
-        }
-        await checkpoint();
-        final target = File(targetPath);
-        final previous =
-            await target.exists() ? await target.readAsBytes() : null;
-        await journal.replaced(targetPath: targetPath, previousBytes: previous);
-        await _moveFileReplacing(entity, targetPath);
-        mutations += 1;
-        for (final suffix in const ['-wal', '-shm']) {
-          final sidecar = File('$targetPath$suffix');
-          if (!await sidecar.exists()) continue;
-          await checkpoint();
-          await journal.deletedFile(
-            targetPath: sidecar.path,
-            previousBytes: await sidecar.readAsBytes(),
-          );
-          await sidecar.delete();
-          mutations += 1;
-        }
-      }
+  }
+  // Opening the candidate database can create or mutate these files even
+  // when restoring an older workspace-only archive.
+  for (final root in {appDocumentsPath, appSupportPath}) {
+    for (final suffix in dbSuffixes) {
+      final target = File(path.join(root, '$dbName$suffix'));
+      await _rejectLinks(root, target.path);
+      await journal.recordFile(target);
     }
+  }
+  if (await incoming.exists()) {
+    final docTarget = File(path.join(appDocumentsPath, dbName));
+    final target = await docTarget.exists()
+        ? docTarget.path
+        : path.join(appSupportPath, dbName);
+    await checkpoint();
+    await _moveFileReplacing(incoming, target);
+    for (final suffix in ['-wal', '-shm', '-journal']) {
+      final sidecar = File('$target$suffix');
+      if (await sidecar.exists()) await sidecar.delete();
+    }
+  }
+}
 
-    await journal.markCommitted();
-    await journal.discard();
-  } catch (e) {
-    await _RestoreJournal.recover(journal.directory);
-    rethrow;
+Future<void> _rejectLinks(String root, String target) async {
+  var current = target;
+  while (true) {
+    if (await FileSystemEntity.isLink(current))
+      throw FileSystemException('Restore path contains a link', current);
+    if (current == root) break;
+    final parent = path.dirname(current);
+    if (parent == current)
+      throw FileSystemException('Restore path outside root', target);
+    current = parent;
   }
 }
 
@@ -1665,53 +1751,36 @@ class _RestoreJournal {
   final Directory directory;
   int _blobSeq = 0;
 
-  static Directory forDataRoot(String dataRoot) =>
-      Directory(path.join(dataRoot, _restoreJournalDirName));
-
   File get _stepsFile => File(path.join(directory.path, 'steps.jsonl'));
 
   Future<void> open() async {
     if (await directory.exists()) {
-      await directory.delete(recursive: true);
+      throw StateError('Restore journal already exists');
     }
     await directory.create(recursive: true);
   }
 
-  Future<void> replaced({
-    required String targetPath,
-    required List<int>? previousBytes,
-  }) async {
-    String? blobName;
-    if (previousBytes != null) {
-      blobName = 'blob_$_blobSeq';
-      _blobSeq += 1;
-      await File(path.join(directory.path, blobName)).writeAsBytes(
-        previousBytes,
-        flush: true,
-      );
-    }
-    await _append({
-      'op': previousBytes == null ? 'create' : 'replace',
-      'path': targetPath,
-      if (blobName != null) 'blob': blobName,
-    });
+  Future<void> saveScope(
+      {required String workspace, required List<String> databaseFiles}) async {
+    await File(path.join(directory.path, 'scope.json')).writeAsString(
+        jsonEncode({'workspace': workspace, 'databaseFiles': databaseFiles}),
+        flush: true);
   }
 
-  Future<void> deletedFile({
-    required String targetPath,
-    required List<int> previousBytes,
-  }) async {
-    final blobName = 'blob_$_blobSeq';
-    _blobSeq += 1;
-    await File(path.join(directory.path, blobName)).writeAsBytes(
-      previousBytes,
-      flush: true,
-    );
-    await _append({
-      'op': 'delete',
-      'path': targetPath,
-      'blob': blobName,
-    });
+  Future<void> recordFile(File target) async {
+    if (!await target.exists()) {
+      await _append({'op': 'create', 'path': target.path});
+      return;
+    }
+    final blobName = 'blob_${_blobSeq++}';
+    final blob = await target.copy(path.join(directory.path, blobName));
+    final handle = await blob.open(mode: FileMode.append);
+    try {
+      await handle.flush();
+    } finally {
+      await handle.close();
+    }
+    await _append({'op': 'replace', 'path': target.path, 'blob': blobName});
   }
 
   Future<void> deletedDirectory(String targetPath) async {
@@ -1736,7 +1805,10 @@ class _RestoreJournal {
 
   Future<void> discard() async {
     if (await directory.exists()) {
-      await directory.delete(recursive: true);
+      final retired = Directory('${directory.path}.finished');
+      if (await retired.exists()) await retired.delete(recursive: true);
+      await directory.rename(retired.path);
+      await retired.delete(recursive: true);
     }
   }
 
@@ -1748,22 +1820,36 @@ class _RestoreJournal {
     );
   }
 
-  static Future<void> recover(Directory directory) async {
-    if (!await directory.exists()) return;
-    final committed = File(path.join(directory.path, _restoreJournalCommitted));
-    if (await committed.exists()) {
-      await directory.delete(recursive: true);
-      return;
-    }
-
-    final stepsFile = File(path.join(directory.path, 'steps.jsonl'));
-    if (await stepsFile.exists()) {
-      final lines = await stepsFile.readAsLines();
+  Future<void> undoFiles() async {
+    if (await _stepsFile.exists()) {
+      // A mutation starts only after its newline and data are flushed.
+      // Discard an incomplete final UTF-8 record before decoding.
+      final bytes = await _stepsFile.readAsBytes();
+      final end = bytes.lastIndexOf(10);
+      final lines = utf8.decode(bytes.sublist(0, end + 1)).split('\n');
+      final scope = jsonDecode(
+          await File(path.join(directory.path, 'scope.json'))
+              .readAsString()) as Map<String, dynamic>;
+      final workspace = scope['workspace'] as String;
+      final databaseFiles =
+          (scope['databaseFiles'] as List).cast<String>().toSet();
       for (final line in lines.reversed) {
         final trimmed = line.trim();
         if (trimmed.isEmpty) continue;
         final step = jsonDecode(trimmed) as Map<String, dynamic>;
         final targetPath = step['path'] as String;
+        final isWorkspaceFile = path.isWithin(workspace, targetPath);
+        if (targetPath != path.normalize(targetPath) ||
+            (!isWorkspaceFile && !databaseFiles.contains(targetPath))) {
+          throw const FormatException(
+              'Restore target outside original workspace or database');
+        }
+        final root = isWorkspaceFile
+            ? path.dirname(workspace)
+            : path.dirname(targetPath);
+        final isLinkStep = step['op'] == 'symlink';
+        await _rejectLinks(
+            root, isLinkStep ? path.dirname(targetPath) : targetPath);
         switch (step['op']) {
           case 'create':
             final created = File(targetPath);
@@ -1771,12 +1857,15 @@ class _RestoreJournal {
           case 'replace':
           case 'delete':
             final blobName = step['blob'] as String?;
-            if (blobName == null) break;
-            final bytes =
-                await File(path.join(directory.path, blobName)).readAsBytes();
+            if (blobName == null ||
+                !RegExp(r'^blob_[0-9]+$').hasMatch(blobName))
+              throw const FormatException('Invalid recovery blob name');
+            final blobPath = path.join(directory.path, blobName);
+            await _rejectLinks(directory.path, blobPath);
+
             final target = File(targetPath);
             await target.parent.create(recursive: true);
-            await target.writeAsBytes(bytes, flush: true);
+            await File(blobPath).copy(target.path);
           case 'rmdir':
             await Directory(targetPath).create(recursive: true);
           case 'symlink':
@@ -1785,10 +1874,6 @@ class _RestoreJournal {
             await link.create(step['target'] as String);
         }
       }
-    }
-
-    if (await directory.exists()) {
-      await directory.delete(recursive: true);
     }
   }
 }
@@ -1827,10 +1912,7 @@ Future<void> _removeStaleWorkspaceFiles({
       );
       await entity.delete();
     } else if (entity is File) {
-      await journal.deletedFile(
-        targetPath: entity.path,
-        previousBytes: await entity.readAsBytes(),
-      );
+      await journal.recordFile(entity);
       await entity.delete();
     } else if (entity is Directory) {
       await journal.deletedDirectory(entity.path);

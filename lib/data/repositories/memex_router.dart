@@ -173,6 +173,7 @@ class MemexRouter {
 
   /// Workspace, DB, task queue, and search. Timeline first paint waits here.
   Future<String?> _initCore() async {
+    await BackupService.recoverInterruptedRestore();
     final userId = await UserStorage.getUserId();
     if (AppDatabase.isInitialized &&
         LocalTaskExecutor.instance.currentUserId != null) {
@@ -181,7 +182,6 @@ class MemexRouter {
     }
     final dataRoot = await UserStorage.resolveDataRoot(userId);
     await FileSystemService.init(dataRoot);
-    await BackupService.recoverInterruptedRestore(dataRoot);
 
     if (userId == null) {
       _logger.warning(
@@ -389,9 +389,11 @@ class MemexRouter {
     String userId, {
     LocalTaskExecutor? executor,
   }) async {
+    await BackupService.recoverInterruptedRestore();
+    if (userId != await UserStorage.getUserId())
+      throw StateError('Active account changed during restore recovery');
     final dataRoot = await UserStorage.resolveDataRoot(userId);
     await FileSystemService.init(dataRoot);
-    await BackupService.recoverInterruptedRestore(dataRoot);
     await ChatSessionStorage.instance.ensureMigrated(userId);
     await AppDatabase.init(userId);
     await PersonaChatService.instance.initialize(userId, AppDatabase.instance);
@@ -498,7 +500,6 @@ class MemexRouter {
     await _abandonCardCacheRebuild();
     final dataRoot = await UserStorage.resolveDataRoot(userId);
     await FileSystemService.init(dataRoot);
-    await BackupService.recoverInterruptedRestore(dataRoot);
     if (userId != null && userId.isNotEmpty) {
       await ChatSessionStorage.instance.ensureMigrated(userId);
       try {
