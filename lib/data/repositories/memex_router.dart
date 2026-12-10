@@ -173,8 +173,13 @@ class MemexRouter {
 
   /// Workspace, DB, task queue, and search. Timeline first paint waits here.
   Future<String?> _initCore() async {
-    await BackupService.recoverInterruptedRestore();
-    final userId = await UserStorage.getUserId();
+    var userId = await UserStorage.getUserId();
+    if (userId != null) {
+      // Restores begin with a signed-in account. Recovery can reinstate the
+      // previous account when importing another user's backup.
+      await BackupService.recoverInterruptedRestore();
+      userId = await UserStorage.getUserId();
+    }
     if (AppDatabase.isInitialized &&
         LocalTaskExecutor.instance.currentUserId != null) {
       await _closeAccountWorkspace();
