@@ -101,36 +101,49 @@ void main() {
       expect(card?.title, 'Morning notes');
     });
 
-    test('a corrected retry cannot recreate a placeholder removed by the user',
-        () async {
-      const id = '2026/05/18.md#ts_7';
-      await _seedPlaceholderCard(userId, id);
-      final tool = TimelineCardSkill(forceActivate: true)
-          .tools!
-          .singleWhere((t) => t.name == 'save_timeline_card');
-      final args = <String, dynamic>{
-        'fact_id': id,
-        'fact': 'Journal note',
-        'ui_configs': [
-          {
-            'template_id': 'article',
-            'data': {'body': 'Journal note'}
-          }
-        ]
-      };
-      expect(
-          (await _runToolCall(
-                  tool: tool, arguments: args, metadata: {'userId': userId}))
-              .isError,
-          isTrue);
-      await FileSystemService.instance.deleteCard(userId, id);
-      final retry = await _runToolCall(
-          tool: tool,
-          arguments: {...args, 'title': 'Journal'},
-          metadata: {'userId': userId});
-      expect(retry.isError, isTrue);
-      expect(await FileSystemService.instance.readCardFile(userId, id), isNull);
-    });
+    for (final validTemplate in [false, true]) {
+      test(
+          'deleting during template validation wins over a first save (valid: $validTemplate)',
+          () async {
+        const id = '2026/05/18.md#ts_7';
+        final fs = FileSystemService.instance;
+        await _seedPlaceholderCard(userId, id);
+        final tool = TimelineCardSkill(forceActivate: true)
+            .tools!
+            .singleWhere((t) => t.name == 'save_timeline_card');
+        final parent = Zone.current;
+        var deletedDuringValidation = false;
+        final result = await IOOverrides.runZoned(
+          () => _runToolCall(tool: tool, arguments: {
+            'fact_id': id,
+            'title': 'Journal',
+            'fact': 'Journal note',
+            'ui_configs': validTemplate
+                ? [
+                    {
+                      'template_id': 'article',
+                      'data': {'body': 'Journal note'}
+                    }
+                  ]
+                : [],
+          }, metadata: {
+            'userId': userId
+          }),
+          fseGetType: (path, followLinks) => parent.run(() async {
+            // Template lookup runs after the tool has read the minted card.
+            if (!deletedDuringValidation &&
+                path == fs.getTemplatesPath(userId)) {
+              deletedDuringValidation = true;
+              expect(await fs.deleteCard(userId, id), isTrue);
+            }
+            return FileSystemEntity.type(path, followLinks: followLinks);
+          }),
+        );
+        expect(deletedDuringValidation, isTrue);
+        expect(result.isError, isTrue);
+        expect(await fs.readCardFile(userId, id), isNull);
+      });
+    }
 
     test('save_timeline_card with a non-existent fact_id is a tool error',
         () async {
