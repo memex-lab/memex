@@ -1,4 +1,3 @@
-import 'package:memex/domain/models/event_bus_message.dart';
 import 'package:memex/data/services/event_bus_service.dart';
 import 'package:memex/utils/result.dart';
 import 'dart:convert';
