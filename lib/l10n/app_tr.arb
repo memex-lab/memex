@@ -1238,6 +1238,8 @@
   "yesterday": "Dün",
   "showInsightTextTitle": "Memex içgörü yorumunu göster",
   "showInsightTextDesc": "Kart ayrıntısı yorum bölümünde Memex öngörüsünün sabitlenmiş yorum olarak gösterilip gösterilmeyeceği.",
+  "enableCharacterAutonomyTitle": "Karakter algısı ve kendiliğinden iletişim",
+  "enableCharacterAutonomyDesc": "Yoldaşınızın yeni kayıtları arka planda hatırlamasına ve size ne zaman yazacağına karar vermesine izin verin.",
   "enableCharacterCommentTitle": "Karakter otomatik yorumu",
   "enableCharacterCommentDesc": "Karakterler yeni kayıtlara otomatik olarak yorum yapar.",
   "maxCommentCharactersTitle": "Maksimum yorum yapma karakterleri",

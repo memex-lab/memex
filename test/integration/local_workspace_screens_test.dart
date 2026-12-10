@@ -253,6 +253,15 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: SettingsPage()));
     final autoTitle = find.text(UserStorage.l10n.enableCharacterCommentTitle);
     await tester.scrollUntilVisible(autoTitle, 200);
+    // The preference is editable once its persisted value has loaded.
+    await waitFor(
+      tester,
+      find.ancestor(
+        of: autoTitle,
+        matching: find.byWidgetPredicate(
+            (widget) => widget is SwitchListTile && widget.onChanged != null),
+      ),
+    );
     await tester.tap(autoTitle);
     final tile =
         find.ancestor(of: autoTitle, matching: find.byType(SwitchListTile));

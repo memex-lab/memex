@@ -2633,6 +2633,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get showInsightTextDesc => '是否在卡片详情的评论区显示 Memex 洞察评论。';
 
   @override
+  String get enableCharacterAutonomyTitle => '角色自动感知与主动联系';
+
+  @override
+  String get enableCharacterAutonomyDesc => '允许陪伴角色在后台记住新记录，并决定何时主动发来私信。';
+
+  @override
   String get enableCharacterCommentTitle => '角色自动评论';
 
   @override
@@ -5991,6 +5997,12 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get showInsightTextDesc => '是否在卡片詳情的評論區中，將 Memex 洞察顯示為置頂評論。';
+
+  @override
+  String get enableCharacterAutonomyTitle => '角色自動感知與主動聯絡';
+
+  @override
+  String get enableCharacterAutonomyDesc => '允許陪伴角色在背景記住新紀錄，並決定何時主動傳送私訊。';
 
   @override
   String get enableCharacterCommentTitle => '角色自動評論';

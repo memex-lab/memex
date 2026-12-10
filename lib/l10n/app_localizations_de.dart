@@ -2771,6 +2771,13 @@ class AppLocalizationsDe extends AppLocalizations {
       'Ob der Memex-Einblick als angehefteter Kommentar im Kommentarbereich mit den Kartendetails angezeigt werden soll.';
 
   @override
+  String get enableCharacterAutonomyTitle => 'Wahrnehmung und Kontaktaufnahme';
+
+  @override
+  String get enableCharacterAutonomyDesc =>
+      'Deine Begleitfigur kann sich neue Einträge im Hintergrund merken und entscheiden, wann sie sich meldet.';
+
+  @override
   String get enableCharacterCommentTitle => 'Automatischer Charakterkommentar';
 
   @override

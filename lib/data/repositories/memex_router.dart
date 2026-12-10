@@ -240,9 +240,11 @@ class MemexRouter {
           character: primaryCompanion!,
         );
         if (generation != _initGeneration) return;
-        await CharacterInitiativeService.instance.ensureScheduled(
-          userId: userId,
-        );
+        if (await CommentSettingsService.isCharacterAutonomyEnabled(userId) &&
+            generation == _initGeneration) {
+          await CharacterInitiativeService.instance
+              .ensureScheduled(userId: userId);
+        }
       }
 
       if (generation != _initGeneration) return;
@@ -297,14 +299,20 @@ class MemexRouter {
         taskType: 'character_perception_task',
         scheduleDelaySeconds: 20,
         maxRetries: 3,
-        payloadBuilder: (_, event) {
+        payloadBuilder: (userId, event) async {
+          // Comments wait for this task. An empty observation completes locally
+          // and stays empty even if autonomy is enabled before it runs.
+          if (!await CommentSettingsService.isCharacterAutonomyEnabled(
+              userId)) {
+            return {};
+          }
           final p = event.payload as UserInputSubmittedPayload;
-          return Future.value({
+          return {
             'source_event_id': event.eventId,
             'fact_id': p.factId,
             'combined_text': p.combinedText,
             'created_at_ts': p.createdAtTs,
-          });
+          };
         },
       ),
     );
@@ -313,6 +321,8 @@ class MemexRouter {
       eventType: SystemEventTypes.userInputSubmitted,
       subscription: EventTaskSubscription(
         subscriptionId: 'character_initiative',
+        shouldEnqueue: (userId, _) =>
+            CommentSettingsService.isCharacterAutonomyEnabled(userId),
         taskType: CharacterInitiativeService.taskType,
         scheduleDelaySeconds: 20,
         requiresSuccessOf: const ['comment_agent', 'character_perception'],
@@ -828,7 +838,12 @@ class MemexRouter {
     await _ensureInitialized();
     final userId = await UserStorage.getUserId();
     if (userId == null) return;
-    await CommentSettingsService.save(userId, settings);
+    await CommentSettingsService.update(
+      userId,
+      settings,
+      onAutonomyEnabled:
+          CharacterInitiativeService.instance.ensureCompanionWake,
+    );
   }
 
   Future<AppUpdateSettings> getAppUpdateSettings() {

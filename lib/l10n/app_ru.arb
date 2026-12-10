@@ -1240,6 +1240,8 @@
   "yesterday": "Вчера",
   "showInsightTextTitle": "Показывать комментарий инсайта Memex",
   "showInsightTextDesc": "Показывать ли инсайт Memex как закрепленный комментарий в разделе комментариев деталей карточки.",
+  "enableCharacterAutonomyTitle": "Восприятие и инициатива персонажа",
+  "enableCharacterAutonomyDesc": "Разрешите спутнику запоминать новые записи в фоновом режиме и решать, когда написать вам.",
   "enableCharacterCommentTitle": "Автокомментарии персонажей",
   "enableCharacterCommentDesc": "Персонажи автоматически комментируют новые записи.",
   "maxCommentCharactersTitle": "Макс. персонажей для комментариев",

@@ -4,6 +4,10 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:memex/data/repositories/memex_router.dart';
 import 'package:memex/data/services/global_event_bus.dart';
+import 'package:memex/data/services/task_handlers/character_initiative_handler.dart';
+import 'package:memex/data/services/task_handlers/character_perception_handler.dart';
+import 'package:memex/domain/models/character_model.dart';
+import 'package:memex/data/services/comment_settings_service.dart';
 import 'package:memex/data/services/file_system_service.dart';
 import 'package:memex/domain/models/card_model.dart';
 import 'package:memex/data/services/local_asset_server.dart';
@@ -141,6 +145,119 @@ void main() {
           ..where((t) => t.type.equals('fts_index_update')))
         .getSingle();
     expect(jsonDecode(indexTask.payload!)['document_key'], factId);
+  });
+
+  test('disabled autonomy leaves an empty perception prerequisite for comments',
+      () async {
+    await MemexRouter.ensureTaskQueueInitializedForBackgroundTask(userId);
+    final legacy = CommentSettings.fromYaml({'enable_character_comment': true});
+    expect(legacy.enableCharacterAutonomy, isTrue);
+    await CommentSettingsService.save(
+        userId, legacy.copyWith(enableCharacterAutonomy: false));
+
+    final ids = await GlobalEventBus.instance.publish(
+      userId: userId,
+      event: SystemEvent(
+        type: SystemEventTypes.userInputSubmitted,
+        source: 'test',
+        eventId: 'comments-only',
+        payload: UserInputSubmittedPayload(
+          factId: factId,
+          assetPaths: const [],
+          combinedText: 'a new record',
+          markdownEntry: '',
+          createdAtTs: 1764921600,
+          pkmCreatedAtTs: 1764921600,
+        ),
+      ),
+    );
+    final db = AppDatabase.instance;
+    final tasks =
+        await (db.select(db.tasks)..where((t) => t.id.isIn(ids))).get();
+    final byType = {for (final task in tasks) task.type: task};
+    expect(byType.keys, {'character_perception_task', 'comment_agent_task'});
+    final perception = byType['character_perception_task']!;
+    expect(jsonDecode(perception.payload!), isEmpty);
+    expect(_dependencyConditions(byType['comment_agent_task']!.dependencies), {
+      perception.id: 'requires_success',
+    });
+    // Even switching back on before execution cannot replay this entry.
+    final handler = CharacterPerceptionTaskHandler(
+      primaryCompanionLoader: (_) async => fail('Unexpected character lookup'),
+    );
+    await CommentSettingsService.save(userId, legacy);
+    await handler(
+        userId,
+        jsonDecode(perception.payload!) as Map<String, dynamic>,
+        TaskContext(taskId: perception.id, taskType: perception.type));
+    expect((await CommentSettingsService.load(userId)).enableCharacterComment,
+        isTrue);
+  });
+
+  test('failed wake scheduling restores settings and can be retried', () async {
+    await FileSystemService.init(root.path);
+    const previous = CommentSettings(
+        enableCharacterAutonomy: false, maxCommentCharacters: 3);
+    final enabled = previous.copyWith(enableCharacterAutonomy: true);
+    await CommentSettingsService.save(userId, previous);
+    var attempts = 0;
+    Future<void> schedule(String id) async {
+      expect(
+          await CommentSettingsService.isCharacterAutonomyEnabled(id), isTrue);
+      if (++attempts == 1) throw StateError('queue unavailable');
+    }
+
+    Future<void> update() => CommentSettingsService.update(
+          userId,
+          enabled,
+          onAutonomyEnabled: schedule,
+        );
+    await expectLater(update(), throwsStateError);
+    expect((await CommentSettingsService.load(userId)).toYaml(),
+        previous.toYaml());
+    await update();
+    await update();
+    expect(attempts, 2);
+    expect(await CommentSettingsService.isCharacterAutonomyEnabled(userId),
+        isTrue);
+  });
+
+  test('queued perceptions and scheduled wakes finish quietly after disable',
+      () async {
+    await FileSystemService.init(root.path);
+    await CommentSettingsService.save(
+        userId, const CommentSettings(enableCharacterAutonomy: false));
+    final character = CharacterModel(
+        id: 'primary',
+        name: 'Ada',
+        tags: const [],
+        persona: 'Gentle',
+        enabled: true);
+    final perception = CharacterPerceptionTaskHandler(
+      primaryCompanionLoader: (_) async => character,
+      observationDigester: (
+              {required userId,
+              required character,
+              required observation,
+              workspaceService}) async =>
+          fail('Unexpected perception'),
+    );
+    await perception(userId, {'combined_text': 'old record'},
+        TaskContext(taskId: 'queued', taskType: 'character_perception_task'));
+    final initiative = CharacterInitiativeTaskHandler(
+      primaryCompanionLoader: (_) async => character,
+      decider: (
+              {required userId,
+              required character,
+              required context,
+              workspaceService}) async =>
+          fail('Unexpected decision'),
+      wakeScheduler: (
+              {required userId, required wakeAt, required reason}) async =>
+          fail('Unexpected next wake'),
+    );
+    await initiative(userId, {'source_event_id': 'character_wake:123'},
+        TaskContext(taskId: 'wake', taskType: 'character_initiative_task'));
   });
 
   test('background init finishes a migration rebuild before returning',

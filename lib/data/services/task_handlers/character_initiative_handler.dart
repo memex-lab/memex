@@ -1,6 +1,7 @@
 import 'package:memex/agent/character_agent/character_agent.dart';
 import 'package:memex/data/services/character_conversation_service.dart';
 import 'package:memex/data/services/character_service.dart';
+import 'package:memex/data/services/comment_settings_service.dart';
 import 'package:memex/data/services/character_execution_coordinator.dart';
 import 'package:memex/data/services/character_initiative_service.dart';
 import 'package:memex/data/services/character_workspace_service.dart';
@@ -176,6 +177,9 @@ class CharacterInitiativeTaskHandler {
     required TaskContext taskContext,
     required CharacterModel character,
   }) async {
+    if (!await CommentSettingsService.isCharacterAutonomyEnabled(userId)) {
+      return;
+    }
     await _workspaceService.ensureInitialized(userId, character);
 
     CharacterPendingThought? resumedThought;
@@ -246,6 +250,9 @@ class CharacterInitiativeTaskHandler {
         context: context,
         workspaceService: _workspaceService,
       );
+      if (!await CommentSettingsService.isCharacterAutonomyEnabled(userId)) {
+        return;
+      }
       final wakeAt = decision.wakeAt;
       if (!wakeAt.isAfter(now)) {
         throw StateError('Character selected an invalid future wake time.');

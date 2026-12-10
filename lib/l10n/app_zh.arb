@@ -1194,6 +1194,8 @@
   "yesterday": "昨天",
   "showInsightTextTitle": "显示 Memex 洞察评论",
   "showInsightTextDesc": "是否在卡片详情的评论区显示 Memex 洞察评论。",
+  "enableCharacterAutonomyTitle": "角色自动感知与主动联系",
+  "enableCharacterAutonomyDesc": "允许陪伴角色在后台记住新记录，并决定何时主动发来私信。",
   "enableCharacterCommentTitle": "角色自动评论",
   "enableCharacterCommentDesc": "角色自动对新记录发表评论。",
   "maxCommentCharactersTitle": "最大评论角色数",

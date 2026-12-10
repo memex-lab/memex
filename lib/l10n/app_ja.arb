@@ -1240,6 +1240,8 @@
   "yesterday": "昨日",
   "showInsightTextTitle": "Memex インサイトコメントを表示",
   "showInsightTextDesc": "カード詳細のコメント欄で、Memex インサイトを固定コメントとして表示するかどうか。",
+  "enableCharacterAutonomyTitle": "キャラクターの記憶と自発的な連絡",
+  "enableCharacterAutonomyDesc": "パートナーがバックグラウンドで新しい記録を覚え、いつメッセージを送るか判断します。",
   "enableCharacterCommentTitle": "キャラクター自動コメント",
   "enableCharacterCommentDesc": "キャラクターが新しい記録に自動でコメントします。",
   "maxCommentCharactersTitle": "コメントする最大キャラクター数",
