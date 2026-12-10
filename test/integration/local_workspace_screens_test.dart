@@ -36,6 +36,7 @@ import 'package:memex/ui/insight/view_models/insight_viewmodel.dart';
 import 'package:memex/ui/character/view_models/persona_avatar_viewmodel.dart';
 import 'package:memex/ui/core/widgets/local_image.dart';
 import 'package:memex/ui/timeline/widgets/timeline_card_detail_screen.dart';
+import 'package:memex/ui/settings/widgets/data_storage_page.dart';
 import 'package:memex/ui/settings/widgets/settings_page.dart';
 import 'package:memex/utils/user_storage.dart';
 // ignore: depend_on_referenced_packages
@@ -152,6 +153,24 @@ void main() {
     addTearDown(insight.dispose);
     addTearDown(persona.dispose);
     await timeline.load.execute();
+  });
+
+  testWidgets(
+      'storage selection becomes available again when its safety backup fails',
+      (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: DataStoragePage()));
+    final option = find.text(UserStorage.l10n.storageLocationApp);
+    await waitFor(tester, option);
+    // Simulate the active session ending while the settings route is open.
+    await UserStorage.saveUser('');
+    addTearDown(() => UserStorage.saveUser(user));
+    await tester.tap(option);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('No user logged in'), findsOneWidget);
+    expect(find.text(UserStorage.l10n.switchingStorage), findsNothing);
+    expect(await UserStorage.getWorkspaceStorageLocation(user),
+        StorageLocation.custom);
+    expect(option.hitTestable(), findsOneWidget);
   });
 
   testWidgets('change speech language and model and reopen Settings',

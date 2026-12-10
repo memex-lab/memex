@@ -45,6 +45,7 @@ import 'package:memex/data/services/chat_service.dart';
 import 'package:memex/data/services/chat_session_storage.dart';
 import 'package:memex/data/services/file_system_service.dart';
 import 'package:memex/data/services/local_task_executor.dart';
+import 'package:memex/data/services/workspace_storage_service.dart';
 import 'package:memex/data/services/global_event_bus.dart';
 import 'package:memex/data/services/task_handlers/fts_index_handler.dart';
 import 'package:memex/data/services/task_handlers/llm_error_utils.dart';
@@ -507,20 +508,22 @@ class MemexRouter {
 
   /// Apply latest per-user workspace storage configuration immediately.
   /// Rebuilds card cache for current user so reads reflect new workspace root.
-  Future<void> applyWorkspaceStorageChange() async {
-    final userId = await UserStorage.getUserId();
-    if (userId != null) HydratedCardCache.instance.clearUser(userId);
-    await _abandonCardCacheRebuild();
-    final dataRoot = await UserStorage.resolveDataRoot(userId);
-    await FileSystemService.init(dataRoot);
-    if (userId != null && userId.isNotEmpty) {
-      await ChatSessionStorage.instance.ensureMigrated(userId);
-      try {
-        await FileSystemService.instance.rebuildCardCache(userId);
-      } catch (e) {
-        _logger.warning('Failed to rebuild cache after storage switch: $e');
+  Future<void> applyWorkspaceStorageChange(
+      {required String expectedUserId,
+      StorageLocation? location,
+      String? customPath,
+      Duration waitTimeout = const Duration(seconds: 30)}) {
+    return _serializeAccountChange(() async {
+      if (await UserStorage.getUserId() != expectedUserId) {
+        throw StateError('Active account changed before storage switch');
       }
-    }
+      await WorkspaceStorageService.instance.apply(
+        userId: expectedUserId,
+        location: location,
+        customPath: customPath,
+        waitTimeout: waitTimeout,
+      );
+    });
   }
 
   Future<BackupSnapshot?> maybeRunAutoBackup({
@@ -606,7 +609,10 @@ class MemexRouter {
   Future<void> _serializeAccountChange(Future<void> Function() operation) {
     final previous = _accountChange ?? Future<void>.value();
     late final Future<void> change;
-    change = previous.then((_) => operation()).whenComplete(() {
+    change = previous
+        .catchError((Object _, StackTrace __) {})
+        .then((_) => operation())
+        .whenComplete(() {
       if (identical(change, _accountChange)) _accountChange = null;
     });
     _accountChange = change;
