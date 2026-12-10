@@ -1,3 +1,4 @@
+import 'package:memex/data/services/event_bus_service.dart';
 import 'package:memex/utils/result.dart';
 import 'dart:convert';
 import 'package:provider/provider.dart';
@@ -188,6 +189,34 @@ void main() {
             widget is DropdownButton<String> && widget.value == 'de'));
     expect(tester.widget<DropdownButton<String>>(engine).value, 'whisper_tiny');
     expect(hint, findsNothing);
+  });
+
+  testWidgets(
+      'restored cards appear on the mounted timeline without pulling to refresh',
+      (tester) async {
+    timeline.init();
+    timeline.removeCardById(id);
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(
+          body: TimelineScreen(
+              viewModel: timeline,
+              insightViewModel: insight,
+              personaAvatarViewModel: persona,
+              onInputTap: () {})),
+    ));
+    final card = find.byKey(ValueKey(id));
+    expect(card, findsNothing);
+    await tester.runAsync(() async {
+      EventBusService.instance.emitEvent(
+          BackupRestoredMessage(userId: user, sourcePath: 'test.memex'));
+      for (var i = 0; i < 100 && timeline.cards.isEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+    });
+    await waitFor(tester, card.hitTestable());
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('post a comment in detail and read it after reopening the screen',
