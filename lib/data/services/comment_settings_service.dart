@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:path/path.dart' as path;
 import 'package:yaml/yaml.dart';
+import 'package:synchronized/synchronized.dart';
 import 'package:uuid/uuid.dart';
 import 'package:memex/data/services/file_system_service.dart';
 import 'package:memex/utils/logger.dart';
@@ -10,6 +11,7 @@ import 'package:memex/utils/logger.dart';
 /// Fields:
 /// - `show_insight_text` (bool, default true): show insight as pinned comment
 /// - `enable_character_comment` (bool, default true): auto-generate character comments
+/// - `enable_character_autonomy` (bool, default true): perceive new records and initiate contact
 /// - `max_comment_characters` (int, default 1): max characters that comment per record
 ///
 /// When `max_comment_characters` == 1, the original single-character selection
@@ -65,6 +67,7 @@ class CommentSettings {
 /// Service for reading/writing per-user comment settings.
 /// Path is defined in [FileSystemService.getCommentSettingsPath].
 class CommentSettingsService {
+  static final _updateLock = Lock();
   static final _logger = getLogger('CommentSettingsService');
 
   static Future<bool> isCharacterAutonomyEnabled(String userId) async =>
@@ -91,6 +94,28 @@ class CommentSettingsService {
       return const CommentSettings();
     }
   }
+
+  /// Publish the preference before scheduling so a due wake can observe it.
+  /// Restore the prior settings if scheduling fails so the UI can retry.
+  static Future<void> update(
+    String userId,
+    CommentSettings settings, {
+    required Future<void> Function(String) onAutonomyEnabled,
+  }) =>
+      _updateLock.synchronized(() async {
+        final previous = await load(userId);
+        await save(userId, settings);
+        if (previous.enableCharacterAutonomy ||
+            !settings.enableCharacterAutonomy) {
+          return;
+        }
+        try {
+          await onAutonomyEnabled(userId);
+        } catch (_) {
+          await save(userId, previous);
+          rethrow;
+        }
+      });
 
   /// Save comment settings for a user.
   static Future<void> save(String userId, CommentSettings settings) async {

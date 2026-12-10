@@ -194,6 +194,34 @@ void main() {
         isTrue);
   });
 
+  test('failed wake scheduling restores settings and can be retried', () async {
+    await FileSystemService.init(root.path);
+    const previous = CommentSettings(
+        enableCharacterAutonomy: false, maxCommentCharacters: 3);
+    final enabled = previous.copyWith(enableCharacterAutonomy: true);
+    await CommentSettingsService.save(userId, previous);
+    var attempts = 0;
+    Future<void> schedule(String id) async {
+      expect(
+          await CommentSettingsService.isCharacterAutonomyEnabled(id), isTrue);
+      if (++attempts == 1) throw StateError('queue unavailable');
+    }
+
+    Future<void> update() => CommentSettingsService.update(
+          userId,
+          enabled,
+          onAutonomyEnabled: schedule,
+        );
+    await expectLater(update(), throwsStateError);
+    expect((await CommentSettingsService.load(userId)).toYaml(),
+        previous.toYaml());
+    await update();
+    await update();
+    expect(attempts, 2);
+    expect(await CommentSettingsService.isCharacterAutonomyEnabled(userId),
+        isTrue);
+  });
+
   test('queued perceptions and scheduled wakes finish quietly after disable',
       () async {
     await FileSystemService.init(root.path);

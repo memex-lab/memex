@@ -838,15 +838,12 @@ class MemexRouter {
     await _ensureInitialized();
     final userId = await UserStorage.getUserId();
     if (userId == null) return;
-    final previous = await CommentSettingsService.load(userId);
-    await CommentSettingsService.save(userId, settings);
-    if (!previous.enableCharacterAutonomy &&
-        settings.enableCharacterAutonomy &&
-        (await CharacterService.instance.getPrimaryCompanion(userId))
-                ?.enabled ==
-            true) {
-      await CharacterInitiativeService.instance.ensureScheduled(userId: userId);
-    }
+    await CommentSettingsService.update(
+      userId,
+      settings,
+      onAutonomyEnabled:
+          CharacterInitiativeService.instance.ensureCompanionWake,
+    );
   }
 
   Future<AppUpdateSettings> getAppUpdateSettings() {
