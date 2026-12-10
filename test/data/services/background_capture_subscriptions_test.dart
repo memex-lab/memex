@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:memex/data/repositories/memex_router.dart';
 import 'package:memex/data/services/global_event_bus.dart';
+import 'package:memex/data/services/file_system_service.dart';
+import 'package:memex/domain/models/card_model.dart';
 import 'package:memex/data/services/local_asset_server.dart';
 import 'package:memex/data/services/local_task_executor.dart';
 import 'package:memex/data/services/search_service.dart';
@@ -121,25 +123,24 @@ void main() {
       expect(task.scheduledAt, isNotNull);
     }
 
-    final indexIds = await GlobalEventBus.instance.publish(
-      userId: userId,
-      event: SystemEvent<DataChangeRecord>(
-        type: SystemEventTypes.dataChanged,
-        source: 'test',
-        eventId: 'index-1',
-        payload: DataChangeRecord(
-          op: DataChangeOp.insert,
-          ns: DataChangeNs.card,
-          documentKey: factId,
-          after: const {'title': 'Garage', 'fact': 'spoke the repair notes'},
-        ),
-      ),
+    // Exercise the production writer that publishes the index event.
+    final written = await FileSystemService.instance.safeWriteCardFile(
+      userId,
+      factId,
+      CardData(
+          factId: factId,
+          timestamp: 1764921600,
+          status: 'completed',
+          title: 'Garage',
+          fact: 'spoke the repair notes',
+          tags: const [],
+          uiConfigs: const []),
     );
-    expect(indexIds, hasLength(1));
+    expect(written, isTrue);
     final indexTask = await (db.select(db.tasks)
-          ..where((task) => task.id.equals(indexIds.single)))
+          ..where((t) => t.type.equals('fts_index_update')))
         .getSingle();
-    expect(indexTask.type, 'fts_index_update');
+    expect(jsonDecode(indexTask.payload!)['document_key'], factId);
   });
 }
 
