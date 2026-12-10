@@ -17,7 +17,7 @@ import '../../helpers/workspace_test_paths.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('storage switch waits until the current task finishes writing',
+  test('storage switch and account changes wait for active writes in order',
       () async {
     final appRoot = await Directory.systemTemp.createTemp('memex-storage-app');
     final customRoot =
@@ -65,6 +65,7 @@ void main() {
     final wasRunning = executor.isRunning;
     await expectLater(
         router.applyWorkspaceStorageChange(
+            expectedUserId: user,
             location: StorageLocation.custom,
             customPath: customRoot.path,
             waitTimeout: const Duration(milliseconds: 30)),
@@ -74,7 +75,9 @@ void main() {
     expect(executor.isRunning, wasRunning);
 
     final switching = router.applyWorkspaceStorageChange(
-        location: StorageLocation.custom, customPath: customRoot.path);
+        expectedUserId: user,
+        location: StorageLocation.custom,
+        customPath: customRoot.path);
     await Future<void>.delayed(const Duration(milliseconds: 50));
     expect(FileSystemService.instance.dataRoot, appRoot.path);
 
@@ -84,5 +87,65 @@ void main() {
     expect(FileSystemService.instance.dataRoot, customRoot.path);
     expect(await File('${appRoot.path}/hold-write.txt').readAsString(), user);
     expect(await File('${customRoot.path}/hold-write.txt').exists(), isFalse);
+
+    final logoutWriteStarted = Completer<void>();
+    final releaseLogoutWrite = Completer<void>();
+    executor.registerHandler('hold_logout_write', (owner, _, __) async {
+      logoutWriteStarted.complete();
+      await releaseLogoutWrite.future;
+      await File('${FileSystemService.instance.dataRoot}/logout-write.txt')
+          .writeAsString(owner);
+    });
+    await executor.enqueueTask(
+      userId: user,
+      taskType: 'hold_logout_write',
+      payload: const {},
+    );
+    await logoutWriteStarted.future.timeout(const Duration(seconds: 10));
+    await Future<void>.delayed(Duration.zero);
+
+    final switchBack = router.applyWorkspaceStorageChange(
+      expectedUserId: user,
+      location: StorageLocation.app,
+      waitTimeout: const Duration(milliseconds: 30),
+    );
+    var logoutCompleted = false;
+    final logout = router.changeLocalUser(null).whenComplete(() {
+      logoutCompleted = true;
+    });
+    await expectLater(switchBack, throwsStateError);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+
+    expect(logoutCompleted, isFalse);
+    expect(await UserStorage.getUserId(), user);
+    expect(FileSystemService.instance.dataRoot, customRoot.path);
+
+    releaseLogoutWrite.complete();
+    await logout.timeout(const Duration(seconds: 15));
+
+    expect(await UserStorage.getUserId(), isNull);
+    expect(executor.isRunning, isFalse);
+    expect(FileSystemService.instance.dataRoot, customRoot.path);
+    expect(
+      await File('${customRoot.path}/logout-write.txt').readAsString(),
+      user,
+    );
+    expect(await File('${appRoot.path}/logout-write.txt').exists(), isFalse);
+
+    const nextUser = 'next-storage-user';
+    await UserStorage.saveUser(nextUser);
+    await expectLater(
+      router.applyWorkspaceStorageChange(
+        expectedUserId: user,
+        location: StorageLocation.custom,
+        customPath: customRoot.path,
+      ),
+      throwsStateError,
+    );
+    expect(
+      await UserStorage.getWorkspaceStorageLocation(nextUser),
+      StorageLocation.app,
+    );
+    expect(FileSystemService.instance.dataRoot, customRoot.path);
   });
 }

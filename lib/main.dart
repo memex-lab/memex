@@ -205,7 +205,7 @@ class RootShellState extends State<RootShell> {
       setState(() => _isLoadingFromICloud = true);
       // Wait for the loading UI to actually render before starting heavy work
       await Future.delayed(const Duration(milliseconds: 100));
-      await MemexRouter().applyWorkspaceStorageChange();
+      await MemexRouter().applyWorkspaceStorageChange(expectedUserId: userId!);
       if (mounted) {
         setState(() {
           _isLoadingFromICloud = false;
@@ -1314,7 +1314,8 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
       final result = await finalizeQuickRecordingTranscript(
         pcmBytes: List<int>.from(_quickPcmBuffer),
         existingText: _quickTranscribedText,
-        transcribeSamples: SpeechTranscriptionService.instance.transcribeSamples,
+        transcribeSamples:
+            SpeechTranscriptionService.instance.transcribeSamples,
       );
       _quickTranscribedText = result.text;
       _quickTranscriptionError = result.error;

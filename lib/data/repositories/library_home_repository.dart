@@ -6,7 +6,8 @@ import 'package:memex/domain/models/library_document.dart';
 import 'package:memex/utils/logger.dart';
 
 class LibraryHomeRepository {
-  final _cache = <String, ({int modified, int size, LibraryDocument doc})>{};
+  final _cache =
+      <(String, String), ({int modified, int size, LibraryDocument doc})>{};
   String? _user;
   String? _root;
 
@@ -27,7 +28,7 @@ class LibraryHomeRepository {
       final path = file['path'] as String;
       if (path.split('/').any((part) => part.startsWith('.'))) continue;
       final modified = file['modified'] as int, size = file['size'] as int;
-      final cached = _cache['$root\n$path'];
+      final cached = _cache[(root, path)];
       if (cached != null &&
           cached.modified == modified &&
           cached.size == size) {
@@ -39,7 +40,7 @@ class LibraryHomeRepository {
         final doc = LibraryDocument.fromMarkdown(path, content, modified);
         result.add(doc);
         if (_user == user && _root == root) {
-          _cache['$root\n$path'] = (modified: modified, size: size, doc: doc);
+          _cache[(root, path)] = (modified: modified, size: size, doc: doc);
         }
       } catch (e) {
         getLogger('LibraryHomeRepository').fine('Document unavailable', e);
@@ -47,10 +48,8 @@ class LibraryHomeRepository {
     }
     final paths = result.map((e) => e.path).toSet();
     if (_user == user && _root == root) {
-      final prefix = '$root\n';
       _cache.removeWhere(
-        (key, value) =>
-            !key.startsWith(prefix) || !paths.contains(value.doc.path),
+        (key, value) => key.$1 != root || !paths.contains(value.doc.path),
       );
     }
     if (db == null) return result;

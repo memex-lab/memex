@@ -133,7 +133,9 @@ class _DataStoragePageState extends State<DataStoragePage> {
             customPath: customPath);
       } else {
         await MemexRouter().applyWorkspaceStorageChange(
-            location: location, customPath: customPath);
+            expectedUserId: _userId!,
+            location: location,
+            customPath: customPath);
       }
       if (!mounted) return;
       setState(() {
