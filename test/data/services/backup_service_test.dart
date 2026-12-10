@@ -114,7 +114,12 @@ void main() {
       outputDirectory: p.join(tempDir.path, 'Snapshots'),
     );
 
-    await marker.delete();
+    await Directory(p.join(originalRoot.path, 'workspace'))
+        .delete(recursive: true);
+    expect(
+      await Directory(p.join(originalRoot.path, 'workspace')).exists(),
+      isFalse,
+    );
     await UserStorage.setWorkspaceStorageToCustom(user, otherRoot.path);
     await FileSystemService.init(otherRoot.path);
 

@@ -1820,7 +1820,7 @@ class _RestoreJournal {
     }
     for (final directoryPath in missing.reversed) {
       await _append({'op': 'mkdir', 'path': directoryPath});
-      await Directory(directoryPath).create();
+      await Directory(directoryPath).create(recursive: directoryPath == root);
     }
   }
 
@@ -1879,10 +1879,13 @@ class _RestoreJournal {
         if (trimmed.isEmpty) continue;
         final step = jsonDecode(trimmed) as Map<String, dynamic>;
         final targetPath = step['path'] as String;
-        final isWorkspaceFile =
-            targetPath == workspace || path.isWithin(workspace, targetPath);
+        final isWorkspaceFile = path.isWithin(workspace, targetPath);
+        final isWorkspaceRootDirectory =
+            step['op'] == 'mkdir' && targetPath == workspace;
         if (targetPath != path.normalize(targetPath) ||
-            (!isWorkspaceFile && !databaseFiles.contains(targetPath))) {
+            (!isWorkspaceFile &&
+                !isWorkspaceRootDirectory &&
+                !databaseFiles.contains(targetPath))) {
           throw const FormatException(
               'Restore target outside original workspace or database');
         }
