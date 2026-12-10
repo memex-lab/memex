@@ -24,7 +24,6 @@ void main() {
         await Directory.systemTemp.createTemp('memex-storage-custom');
     final previousPaths = PathProviderPlatform.instance;
     PathProviderPlatform.instance = WorkspaceTestPaths(appRoot.path);
-    final router = MemexRouter();
     addTearDown(() async {
       await LocalTaskExecutor.instance.stop();
       if (AppDatabase.isInitialized) await AppDatabase.closeCurrent();
@@ -39,6 +38,7 @@ void main() {
     await UserStorage.initL10n();
     const user = 'storage-user';
     await UserStorage.saveUser(user);
+    final router = MemexRouter();
     await router.ensureInitialized().timeout(const Duration(seconds: 15));
     expect(FileSystemService.instance.dataRoot, appRoot.path);
     final executor = LocalTaskExecutor.instance;
@@ -62,8 +62,19 @@ void main() {
     // wait. Yield once so the task is actually parked.
     await Future<void>.delayed(Duration.zero);
 
-    await UserStorage.setWorkspaceStorageToCustom(user, customRoot.path);
-    final switching = router.applyWorkspaceStorageChange();
+    final wasRunning = executor.isRunning;
+    await expectLater(
+        router.applyWorkspaceStorageChange(
+            location: StorageLocation.custom,
+            customPath: customRoot.path,
+            waitTimeout: const Duration(milliseconds: 30)),
+        throwsStateError);
+    expect(await UserStorage.resolveDataRoot(user), appRoot.path);
+    expect(FileSystemService.instance.dataRoot, appRoot.path);
+    expect(executor.isRunning, wasRunning);
+
+    final switching = router.applyWorkspaceStorageChange(
+        location: StorageLocation.custom, customPath: customRoot.path);
     await Future<void>.delayed(const Duration(milliseconds: 50));
     expect(FileSystemService.instance.dataRoot, appRoot.path);
 

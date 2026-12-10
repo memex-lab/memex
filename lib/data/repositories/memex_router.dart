@@ -490,15 +490,31 @@ class MemexRouter {
 
   /// Apply latest per-user workspace storage configuration immediately.
   /// Rebuilds card cache for current user so reads reflect new workspace root.
-  Future<void> applyWorkspaceStorageChange() async {
+  Future<void> applyWorkspaceStorageChange(
+      {StorageLocation? location,
+      String? customPath,
+      Duration waitTimeout = const Duration(seconds: 30)}) async {
     final userId = await UserStorage.getUserId();
     final executor = LocalTaskExecutor.instance;
     final restartExecutor =
         executor.isRunning && userId != null && userId.isNotEmpty;
+    final previousLocation = userId == null || location == null
+        ? null
+        : await UserStorage.getWorkspaceStorageLocation(userId);
+    final previousCustomPath = previousLocation == StorageLocation.custom
+        ? await UserStorage.getCustomDataRootPath(userId!)
+        : null;
     if (executor.isRunning || executor.hasInFlightHandlers) {
-      await executor.stopAndWaitForActiveTasks();
+      await executor.stopAndWaitForActiveTasks(timeout: waitTimeout);
     }
+    final oldRoot = FileSystemService.isInitialized
+        ? FileSystemService.instance.dataRoot
+        : null;
     try {
+      if (location != null && userId != null) {
+        await UserStorage.setWorkspaceStorage(userId, location,
+            customPath: customPath);
+      }
       if (userId != null) HydratedCardCache.instance.clearUser(userId);
       await _abandonCardCacheRebuild();
       final dataRoot = await UserStorage.resolveDataRoot(userId);
@@ -508,9 +524,21 @@ class MemexRouter {
         try {
           await FileSystemService.instance.rebuildCardCache(userId);
         } catch (e) {
+          if (location != null) rethrow;
           _logger.warning('Failed to rebuild cache after storage switch: $e');
         }
       }
+    } catch (_) {
+      if (previousLocation != null && userId != null) {
+        await UserStorage.setWorkspaceStorage(userId, previousLocation,
+            customPath: previousCustomPath);
+      }
+      if (oldRoot != null && FileSystemService.instance.dataRoot != oldRoot) {
+        await FileSystemService.init(oldRoot);
+        if (userId != null)
+          await FileSystemService.instance.rebuildCardCache(userId);
+      }
+      rethrow;
     } finally {
       if (restartExecutor && !executor.isRunning) {
         await executor.start(userId: userId);

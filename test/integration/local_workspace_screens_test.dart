@@ -1,3 +1,4 @@
+import 'package:memex/ui/settings/widgets/data_storage_page.dart';
 import 'package:memex/utils/result.dart';
 import 'dart:convert';
 import 'package:provider/provider.dart';
@@ -188,6 +189,24 @@ void main() {
             widget is DropdownButton<String> && widget.value == 'de'));
     expect(tester.widget<DropdownButton<String>>(engine).value, 'whisper_tiny');
     expect(hint, findsNothing);
+  });
+
+  testWidgets(
+      'storage selection becomes available again when its safety backup fails',
+      (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: DataStoragePage()));
+    final option = find.text(UserStorage.l10n.storageLocationApp);
+    await waitFor(tester, option);
+    // Simulate the active session ending while the settings route is open.
+    await UserStorage.saveUser('');
+    addTearDown(() => UserStorage.saveUser(user));
+    await tester.tap(option);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('No user logged in'), findsOneWidget);
+    expect(find.text(UserStorage.l10n.switchingStorage), findsNothing);
+    expect(await UserStorage.getWorkspaceStorageLocation(user),
+        StorageLocation.custom);
+    expect(option.hitTestable(), findsOneWidget);
   });
 
   testWidgets('post a comment in detail and read it after reopening the screen',

@@ -100,63 +100,13 @@ class _DataStoragePageState extends State<DataStoragePage> {
       return;
     }
     if (!mounted) return;
-    setState(() {
-      _isSwitching = true;
-      _switchingTarget = StorageLocation.custom;
-    });
-    if (!await _createSafetySnapshotBeforeSwitch()) {
-      if (!mounted) return;
-      setState(() {
-        _isSwitching = false;
-        _switchingTarget = null;
-      });
-      return;
-    }
-    await UserStorage.setWorkspaceStorageToCustom(uid, path);
-    if (!widget.onboardingMode) {
-      await MemexRouter().applyWorkspaceStorageChange();
-    }
-    if (!mounted) return;
-    setState(() {
-      _location = StorageLocation.custom;
-      _customPath = path;
-      _isSwitching = false;
-      _switchingTarget = null;
-    });
-    if (!widget.onboardingMode) {
-      rootShellKey.currentState?.resetAndRecheck();
-    }
+    await _selectStorage(StorageLocation.custom, customPath: path);
   }
 
   Future<void> _selectApp() async {
     final uid = _userId;
     if (uid == null) return;
-    setState(() {
-      _isSwitching = true;
-      _switchingTarget = StorageLocation.app;
-    });
-    if (!await _createSafetySnapshotBeforeSwitch()) {
-      if (!mounted) return;
-      setState(() {
-        _isSwitching = false;
-        _switchingTarget = null;
-      });
-      return;
-    }
-    await UserStorage.setWorkspaceStorageToApp(uid);
-    if (!widget.onboardingMode) {
-      await MemexRouter().applyWorkspaceStorageChange();
-    }
-    if (!mounted) return;
-    setState(() {
-      _location = StorageLocation.app;
-      _customPath = null;
-      _isSwitching = false;
-      _switchingTarget = null;
-    });
-    if (!widget.onboardingMode) {
-      rootShellKey.currentState?.resetAndRecheck();
-    }
+    await _selectStorage(StorageLocation.app);
   }
 
   Future<void> _selectICloud() async {
@@ -166,30 +116,41 @@ class _DataStoragePageState extends State<DataStoragePage> {
       ToastHelper.showInfo(context, UserStorage.l10n.icloudRequiresCapability);
       return;
     }
+    await _selectStorage(StorageLocation.icloud);
+  }
+
+  Future<void> _selectStorage(StorageLocation location,
+      {String? customPath}) async {
+    if (_isSwitching) return;
     setState(() {
       _isSwitching = true;
-      _switchingTarget = StorageLocation.icloud;
+      _switchingTarget = location;
     });
-    if (!await _createSafetySnapshotBeforeSwitch()) {
+    try {
+      if (!await _createSafetySnapshotBeforeSwitch()) return;
+      if (widget.onboardingMode) {
+        await UserStorage.setWorkspaceStorage(_userId!, location,
+            customPath: customPath);
+      } else {
+        await MemexRouter().applyWorkspaceStorageChange(
+            location: location, customPath: customPath);
+      }
       if (!mounted) return;
       setState(() {
-        _isSwitching = false;
-        _switchingTarget = null;
+        _location = location;
+        _customPath = customPath;
       });
-      return;
-    }
-    await UserStorage.setWorkspaceStorageToICloud(uid);
-    if (!widget.onboardingMode) {
-      await MemexRouter().applyWorkspaceStorageChange();
-    }
-    if (!mounted) return;
-    setState(() {
-      _location = StorageLocation.icloud;
-      _isSwitching = false;
-      _switchingTarget = null;
-    });
-    if (!widget.onboardingMode) {
-      rootShellKey.currentState?.resetAndRecheck();
+      if (!widget.onboardingMode) rootShellKey.currentState?.resetAndRecheck();
+    } catch (error) {
+      if (mounted)
+        ToastHelper.showError(
+            context, UserStorage.l10n.operationFailed(error.toString()));
+    } finally {
+      if (mounted)
+        setState(() {
+          _isSwitching = false;
+          _switchingTarget = null;
+        });
     }
   }
 

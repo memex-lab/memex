@@ -1187,6 +1187,21 @@ class UserStorage {
     return prefs.getString(_keyCustomDataRootPathPrefix + userId);
   }
 
+  static Future<void> setWorkspaceStorage(
+      String userId, StorageLocation location,
+      {String? customPath}) {
+    switch (location) {
+      case StorageLocation.app:
+        return setWorkspaceStorageToApp(userId);
+      case StorageLocation.icloud:
+        return setWorkspaceStorageToICloud(userId);
+      case StorageLocation.custom:
+        if (customPath == null || customPath.isEmpty)
+          throw ArgumentError('Missing custom workspace path');
+        return setWorkspaceStorageToCustom(userId, customPath);
+    }
+  }
+
   /// Set workspace storage to app (default) for [userId].
   static Future<void> setWorkspaceStorageToApp(String userId) async {
     final prefs = await sharedPrefs();
