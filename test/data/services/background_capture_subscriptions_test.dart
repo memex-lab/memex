@@ -127,14 +127,14 @@ void main() {
     final written = await FileSystemService.instance.safeWriteCardFile(
       userId,
       factId,
-      CardData(
+      const CardData(
           factId: factId,
           timestamp: 1764921600,
           status: 'completed',
           title: 'Garage',
           fact: 'spoke the repair notes',
-          tags: const [],
-          uiConfigs: const []),
+          tags: [],
+          uiConfigs: []),
     );
     expect(written, isTrue);
     final indexTask = await (db.select(db.tasks)
