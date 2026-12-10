@@ -44,6 +44,107 @@ void main() {
       await db.close();
     });
 
+    test(
+        'a failed first save keeps the minted placeholder for a corrected retry',
+        () async {
+      final tool = TimelineCardSkill(
+        forceActivate: true,
+        stopAfterSuccessSaveCard: true,
+      ).tools!.singleWhere((tool) => tool.name == 'save_timeline_card');
+      const factId = '2026/05/18.md#ts_2';
+      await _seedPlaceholderCard(userId, factId);
+
+      final failed = await _runToolCall(
+        tool: tool,
+        arguments: {
+          'fact_id': factId,
+          'fact': 'Morning notes without a title.',
+          'ui_configs': [
+            {
+              'template_id': 'article',
+              'data': {'body': 'Morning notes without a title.'},
+            },
+          ],
+        },
+        metadata: {'userId': userId},
+      );
+
+      expect(failed.isError, isTrue);
+      expect(_text(failed), contains('title is required'));
+      final placeholder =
+          await FileSystemService.instance.readCardFile(userId, factId);
+      expect(placeholder?.status, 'processing');
+
+      final saved = await _runToolCall(
+        tool: tool,
+        arguments: {
+          'fact_id': factId,
+          'title': 'Morning notes',
+          'fact': 'Morning notes without a title.',
+          'ui_configs': [
+            {
+              'template_id': 'article',
+              'data': {
+                'title': 'Morning notes',
+                'body': 'Morning notes without a title.',
+              },
+            },
+          ],
+        },
+        metadata: {'userId': userId},
+      );
+
+      expect(saved.isError, isFalse);
+      final card =
+          await FileSystemService.instance.readCardFile(userId, factId);
+      expect(card?.status, 'completed');
+      expect(card?.title, 'Morning notes');
+    });
+
+    for (final validTemplate in [false, true]) {
+      test(
+          'deleting during template validation wins over a first save (valid: $validTemplate)',
+          () async {
+        const id = '2026/05/18.md#ts_7';
+        final fs = FileSystemService.instance;
+        await _seedPlaceholderCard(userId, id);
+        final tool = TimelineCardSkill(forceActivate: true)
+            .tools!
+            .singleWhere((t) => t.name == 'save_timeline_card');
+        final parent = Zone.current;
+        var deletedDuringValidation = false;
+        final result = await IOOverrides.runZoned(
+          () => _runToolCall(tool: tool, arguments: {
+            'fact_id': id,
+            'title': 'Journal',
+            'fact': 'Journal note',
+            'ui_configs': validTemplate
+                ? [
+                    {
+                      'template_id': 'article',
+                      'data': {'body': 'Journal note'}
+                    }
+                  ]
+                : [],
+          }, metadata: {
+            'userId': userId
+          }),
+          fseGetType: (path, followLinks) => parent.run(() async {
+            // Template lookup runs after the tool has read the minted card.
+            if (!deletedDuringValidation &&
+                path == fs.getTemplatesPath(userId)) {
+              deletedDuringValidation = true;
+              expect(await fs.deleteCard(userId, id), isTrue);
+            }
+            return FileSystemEntity.type(path, followLinks: followLinks);
+          }),
+        );
+        expect(deletedDuringValidation, isTrue);
+        expect(result.isError, isTrue);
+        expect(await fs.readCardFile(userId, id), isNull);
+      });
+    }
+
     test('save_timeline_card with a non-existent fact_id is a tool error',
         () async {
       final tool = TimelineCardSkill(

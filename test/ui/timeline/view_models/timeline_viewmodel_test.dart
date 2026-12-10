@@ -217,6 +217,69 @@ void main() {
         expect(viewModel.cards, isEmpty);
       },
     );
+
+    test('restore replaces obsolete timeline tags and shows the restored list',
+        () async {
+      var restored = false;
+      final vm = TimelineViewModel.forTest(
+        fetchTags: () async => Ok([
+          TagModel(
+              name: restored ? 'new' : 'old',
+              icon: 'x',
+              iconType: TagIconType.emoji)
+        ]),
+        fetchTimelineCards: (
+                {int page = 1,
+                int limit = 20,
+                List<String>? tags,
+                DateTime? dateFrom,
+                DateTime? dateTo}) async =>
+            Ok(tags == null || tags.contains('new')
+                ? [_card('2026/11/25.md#ts_1', title: 'Restored note')]
+                : []),
+      )..init();
+      addTearDown(vm.dispose);
+      await vm.fetchTags();
+      vm.setActiveFilter('old');
+      restored = true;
+      EventBusService.instance.emitEvent(BackupRestoredMessage(
+          userId: 'reader', sourcePath: '/tmp/synthetic'));
+      await Future<void>.delayed(Duration.zero);
+      expect(vm.tags.map((t) => t.name), ['new']);
+      expect(vm.cards.single.title, 'Restored note');
+    });
+    test('backup restored replaces the list with the restored cards', () async {
+      final viewModel = TimelineViewModel.forTest(
+        fetchTimelineCards: ({
+          int page = 1,
+          int limit = 20,
+          List<String>? tags,
+          DateTime? dateFrom,
+          DateTime? dateTo,
+        }) async {
+          return Ok([_card('2026/11/25.md#ts_1', title: 'Restored note')]);
+        },
+      )..init();
+      addTearDown(viewModel.dispose);
+      viewModel.addCard(_card('2026/05/18.md#ts_9', title: 'Before restore'));
+
+      EventBusService.instance.emitEvent(
+        BackupRestoredMessage(
+            userId: 'reader', sourcePath: '/tmp/backup.memex'),
+      );
+
+      final deadline = DateTime.now().add(const Duration(seconds: 2));
+      while (DateTime.now().isBefore(deadline)) {
+        if (viewModel.cards.length == 1 &&
+            viewModel.cards.single.title == 'Restored note') {
+          break;
+        }
+        await Future<void>.delayed(Duration.zero);
+      }
+
+      expect(viewModel.cards, hasLength(1));
+      expect(viewModel.cards.single.title, 'Restored note');
+    });
   });
 
   group('timeline tag refresh', () {
