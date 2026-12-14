@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:memex/data/services/character_workspace_service.dart';
+import 'package:memex/data/services/comment_settings_service.dart';
 import 'package:memex/data/services/file_system_service.dart';
 import 'package:memex/data/services/local_task_executor.dart';
 import 'package:memex/domain/models/card_model.dart';
@@ -11,9 +12,12 @@ class CharacterHistoryAcquaintanceService {
     FileSystemService? fileSystem,
     required CharacterWorkspaceService workspaceService,
     required LocalTaskExecutor taskExecutor,
+    Future<bool> Function(String userId)? autonomyEnabled,
   })  : _injectedFileSystem = fileSystem,
         _workspaceService = workspaceService,
-        _taskExecutor = taskExecutor;
+        _taskExecutor = taskExecutor,
+        _autonomyEnabled = autonomyEnabled ??
+            CommentSettingsService.isCharacterAutonomyEnabled;
 
   static final CharacterHistoryAcquaintanceService instance =
       CharacterHistoryAcquaintanceService._(
@@ -26,11 +30,14 @@ class CharacterHistoryAcquaintanceService {
     required FileSystemService fileSystem,
     required CharacterWorkspaceService workspaceService,
     required LocalTaskExecutor taskExecutor,
+    Future<bool> Function(String userId)? autonomyEnabled,
   }) {
     return CharacterHistoryAcquaintanceService._(
       fileSystem: fileSystem,
       workspaceService: workspaceService,
       taskExecutor: taskExecutor,
+      // Callers that do not pass a switch keep scheduling, as before.
+      autonomyEnabled: autonomyEnabled ?? ((_) async => true),
     );
   }
 
@@ -42,6 +49,7 @@ class CharacterHistoryAcquaintanceService {
   final FileSystemService? _injectedFileSystem;
   final CharacterWorkspaceService _workspaceService;
   final LocalTaskExecutor _taskExecutor;
+  final Future<bool> Function(String userId) _autonomyEnabled;
 
   FileSystemService get _fileSystem =>
       _injectedFileSystem ?? FileSystemService.instance;
@@ -50,6 +58,11 @@ class CharacterHistoryAcquaintanceService {
     required String userId,
     required CharacterModel character,
   }) async {
+    // Perception covers this one-time read of existing entries as well as
+    // new records. Leave the visit unfinished so turning the switch back on
+    // can queue it.
+    if (!await _autonomyEnabled(userId)) return false;
+
     await _workspaceService.ensureInitialized(userId, character);
     if (await _workspaceService.isHistoryAcquaintanceComplete(
       userId,
@@ -57,6 +70,9 @@ class CharacterHistoryAcquaintanceService {
     )) {
       return false;
     }
+    // An empty journal has no backlog. Leave the visit unfinished so the
+    // first real record can queue it later, without a model call now.
+    if (!await hasReadableMoment(userId)) return false;
 
     final bizId = taskBizId(character.id);
     if (await _taskExecutor.hasActiveTask(taskType: taskType, bizId: bizId)) {
@@ -71,6 +87,20 @@ class CharacterHistoryAcquaintanceService {
       maxRetries: 3,
     );
     return true;
+  }
+
+  /// True when at least one saved card has text the companion can read.
+  Future<bool> hasReadableMoment(String userId) async {
+    for (final file in await _fileSystem.listAllCardFiles(userId)) {
+      final factId = _fileSystem.factIdFromCardPath(file);
+      if (factId == null) continue;
+      final card = await _fileSystem.readCardFile(userId, factId);
+      if (card == null || card.deleted == true || _contentOf(card).isEmpty) {
+        continue;
+      }
+      return true;
+    }
+    return false;
   }
 
   Future<CharacterHistoryPage> browseMoments({

@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:memex/data/model/chat_events.dart';
 import 'package:memex/data/services/character_history_acquaintance_service.dart';
 import 'package:memex/data/services/character_initiative_service.dart';
+import 'package:memex/data/services/comment_settings_service.dart';
 
 import 'package:memex/config/app_flavor.dart';
 import 'package:memex/data/repositories/memex_router.dart';
@@ -53,6 +54,7 @@ void main() {
           status: 'completed',
           tags: [],
           uiConfigs: [],
+          fact: 'Morning walk',
         ).toJson());
     // Queue a real indexing job in the previous session's database.
     await AppDatabase.init(user);
@@ -110,6 +112,88 @@ void main() {
       ],
     ).get();
     expect(scheduled.map((row) => row.read<String>('type')), [
+      CharacterHistoryAcquaintanceService.taskType,
+      CharacterInitiativeService.taskType,
+    ]);
+  });
+
+  test(
+      'turning perception off skips the history visit until the switch is on again',
+      () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    AppFlavor.init('global');
+    final root = await Directory.systemTemp.createTemp('memex-autonomy-off');
+    final previous = PathProviderPlatform.instance;
+    PathProviderPlatform.instance = WorkspaceTestPaths(root.path);
+    addTearDown(() async {
+      PathProviderPlatform.instance = previous;
+      await _deleteTestRoot(root);
+    });
+    SharedPreferences.setMockInitialValues({'language': 'en'});
+    await UserStorage.initL10n();
+    const user = 'reader';
+    await UserStorage.saveUser(user);
+    await UserStorage.setWorkspaceStorageToCustom(user, root.path);
+    final settingsDir =
+        Directory('${root.path}/workspace/_$user/_UserSettings');
+    await settingsDir.create(recursive: true);
+    await File('${settingsDir.path}/comment_settings.yaml').writeAsString(
+      'show_insight_text: true\n'
+      'enable_character_comment: true\n'
+      'enable_character_autonomy: false\n'
+      'max_comment_characters: 1\n',
+    );
+    const cardId = '2026/05/18.md#ts_1';
+    final cards = FileSystemService.detached(dataRoot: root.path);
+    await cards.writeYamlFile(
+      cards.getCardPath(user, cardId),
+      const CardData(
+        factId: cardId,
+        timestamp: 0,
+        status: 'completed',
+        tags: [],
+        uiConfigs: [],
+        fact: 'Morning walk',
+      ).toJson(),
+    );
+    final entered = Completer<void>();
+    final release = Completer<void>();
+    final router = MemexRouter.forTesting(
+      reconcilePendingReplies: ({required userId}) async {
+        entered.complete();
+        await release.future;
+      },
+    );
+    addTearDown(() async {
+      if (!release.isCompleted) release.complete();
+      await LocalTaskExecutor.instance.stopAndWaitForActiveTasks();
+      await router.changeLocalUser(null);
+      await LocalAssetServer.stopServer();
+    });
+    await entered.future.timeout(const Duration(seconds: 10));
+    release.complete();
+    expect(
+      await router.sendMessage('').first.timeout(const Duration(seconds: 10)),
+      isA<ChatErrorEvent>(),
+    );
+
+    final db = AppDatabase.instance;
+    Future<List<String>> companionTasks() async {
+      final rows = await db.customSelect(
+        'SELECT type FROM tasks WHERE type IN (?, ?) ORDER BY rowid',
+        variables: [
+          Variable.withString(CharacterHistoryAcquaintanceService.taskType),
+          Variable.withString(CharacterInitiativeService.taskType),
+        ],
+      ).get();
+      return rows.map((row) => row.read<String>('type')).toList();
+    }
+
+    expect(await companionTasks(), isEmpty);
+    await router.saveCommentSettings(
+      const CommentSettings(enableCharacterAutonomy: true),
+    );
+    expect(await companionTasks(), [
       CharacterHistoryAcquaintanceService.taskType,
       CharacterInitiativeService.taskType,
     ]);

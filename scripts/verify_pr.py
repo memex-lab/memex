@@ -31,6 +31,11 @@ SCENARIOS = {
               ("test/agent/super_agent_permissions_test.dart",)),
     "startup": (("ios/", "android/", "lib/main.dart", "deep_link"),
                 ("test/app_startup_test.dart",)),
+    "companion": (("character_history_acquaintance", "character_autonomy",
+                   "comment_settings_service", "memex_router.dart"),
+                  ("test/integration/character_autonomy_settings_e2e_test.dart",
+                   "test/data/services/character_history_acquaintance_handler_test.dart",
+                   "test/data/services/character_history_acquaintance_service_test.dart")),
 }
 
 

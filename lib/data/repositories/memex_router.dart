@@ -234,17 +234,16 @@ class MemexRouter {
       final primaryCompanion =
           await CharacterService.instance.getPrimaryCompanion(userId);
       if (generation != _initGeneration) return;
-      if (primaryCompanion?.enabled == true) {
+      if (primaryCompanion?.enabled == true &&
+          await CommentSettingsService.isCharacterAutonomyEnabled(userId) &&
+          generation == _initGeneration) {
         await CharacterHistoryAcquaintanceService.instance.ensureScheduled(
           userId: userId,
           character: primaryCompanion!,
         );
         if (generation != _initGeneration) return;
-        if (await CommentSettingsService.isCharacterAutonomyEnabled(userId) &&
-            generation == _initGeneration) {
-          await CharacterInitiativeService.instance
-              .ensureScheduled(userId: userId);
-        }
+        await CharacterInitiativeService.instance
+            .ensureScheduled(userId: userId);
       }
 
       if (generation != _initGeneration) return;
@@ -841,9 +840,23 @@ class MemexRouter {
     await CommentSettingsService.update(
       userId,
       settings,
-      onAutonomyEnabled:
-          CharacterInitiativeService.instance.ensureCompanionWake,
+      onAutonomyEnabled: _restoreCharacterAutonomy,
     );
+  }
+
+  /// Turning perception back on resumes the unfinished history visit and
+  /// the wake loop. The visit is queued first so a wake failure rolls the
+  /// preference back before the character reaches out.
+  Future<void> _restoreCharacterAutonomy(String userId) async {
+    final companion =
+        await CharacterService.instance.getPrimaryCompanion(userId);
+    if (companion?.enabled == true) {
+      await CharacterHistoryAcquaintanceService.instance.ensureScheduled(
+        userId: userId,
+        character: companion!,
+      );
+    }
+    await CharacterInitiativeService.instance.ensureCompanionWake(userId);
   }
 
   Future<AppUpdateSettings> getAppUpdateSettings() {
