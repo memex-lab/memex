@@ -47,7 +47,7 @@
 | P2 | [个人中心、统计、用量、实验功能、模型/技能管理、诊断和更新 → 能查找和修改设置](../test/ui/settings/widgets/debug_settings_page_test.dart) | 用户统计、模型用量、调试视图、实验室、更新信息与部分设置有用例 | 从设置搜索进入子页，保存后重新打开；设备上完成更新/失败恢复 |
 | P1 | 刷新时间线、等待处理完成、再次收到同一事件 | [列表控件](../test/ui/timeline/widgets/timeline_entry_dedupe_test.dart)实际断言同一卡片只有一个可见条目，旧状态被新正文替换；[切换筛选的加载用例](../test/ui/timeline/widgets/timeline_aux_query_isolation_test.dart)验证等待时可见加载提示，完成后仅显示新筛选结果 | 慢加载、空库与失败时刷新，再滚动到下一页，保留位置和已显示内容 |
 | P1 | 在详情左右滑动图片、放大查看，播放音频附件 | [详情图集](../lib/ui/timeline/widgets/timeline/asset_header_gallery.dart)包含图片分页、缩放与音频播放入口；解码、图集分页与错误占位分别验收 | 双指缩放与翻页的手势冲突、离开页面停止播放、系统音频中断恢复 |
-| P1 | 设置是否显示洞察、是否自动评论、最多几个角色参与 | [设置持久化](../lib/data/services/comment_settings_service.dart)和[评论处理入口](../lib/data/services/task_handlers/comment_agent_handler.dart)可定位；关闭自动评论时，显式指定角色有独立处理路径 | 设置重开和手动留言已实测；普通记录、显式提及角色的模型响应及人数上限待验 |
+| P1 | 设置是否显示洞察、是否自动评论、最多几个角色参与 | [设置页](../test/integration/comment_settings_e2e_test.dart)把人数上限调到 2 后关闭自动评论：普通记录不评论，@提及仍由该角色回复；重新打开后最多两条评论。[设置持久化](../lib/data/services/comment_settings_service.dart)和[评论处理入口](../lib/data/services/task_handlers/comment_agent_handler.dart)可定位。 | 设置重开和手动留言已实测；真实模型生成的评论正文仍待验 |
 | P1 | 选择日期范围重新处理卡片，决定是否重跑后续任务 | [设置页用例](../test/ui/settings/widgets/debug_settings_page_test.dart)验到选择项和任务创建提示 | 对有范围内外记录的工作区执行，观察范围外内容保持原样，重复提交不重复生成下游结果 |
 | P0 | 设置中取消或确认删除本地账号，重开后回到初次设置 | [真实设置页](../test/integration/local_workspace_screens_test.dart)验证错名、取消和确认；重建应用根页面进入引导。当前账号工作区及数据库已清除，另一个账号、普通文件和外部备份可读；[文件范围回归](../test/data/services/local_account_data_test.dart)覆盖 SQLite 辅助文件、链接及重复清理 | 真实设备的系统终止与重开，以及 iCloud 或文档树授权中断 |
 
