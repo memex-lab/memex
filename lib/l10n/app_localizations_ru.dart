@@ -2745,6 +2745,14 @@ class AppLocalizationsRu extends AppLocalizations {
       'Показывать ли инсайт Memex как закрепленный комментарий в разделе комментариев деталей карточки.';
 
   @override
+  String get enableCharacterAutonomyTitle =>
+      'Восприятие и инициатива персонажа';
+
+  @override
+  String get enableCharacterAutonomyDesc =>
+      'Разрешите спутнику запоминать новые записи в фоновом режиме и решать, когда написать вам.';
+
+  @override
   String get enableCharacterCommentTitle => 'Автокомментарии персонажей';
 
   @override

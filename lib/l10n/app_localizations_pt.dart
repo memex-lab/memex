@@ -2744,6 +2744,13 @@ class AppLocalizationsPt extends AppLocalizations {
       'Se deve mostrar o insight do Memex como comentário fixado na seção de comentários do detalhe do cartão.';
 
   @override
+  String get enableCharacterAutonomyTitle => 'Percepção e contato proativo';
+
+  @override
+  String get enableCharacterAutonomyDesc =>
+      'Permita que seu companheiro se lembre de novos registros em segundo plano e decida quando enviar uma mensagem.';
+
+  @override
   String get enableCharacterCommentTitle =>
       'Comentário automático de personagem';
 

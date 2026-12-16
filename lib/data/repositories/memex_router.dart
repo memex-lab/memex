@@ -45,6 +45,7 @@ import 'package:memex/data/services/chat_service.dart';
 import 'package:memex/data/services/chat_session_storage.dart';
 import 'package:memex/data/services/file_system_service.dart';
 import 'package:memex/data/services/local_task_executor.dart';
+import 'package:memex/data/services/workspace_storage_service.dart';
 import 'package:memex/data/services/global_event_bus.dart';
 import 'package:memex/data/services/task_handlers/fts_index_handler.dart';
 import 'package:memex/data/services/task_handlers/llm_error_utils.dart';
@@ -173,7 +174,13 @@ class MemexRouter {
 
   /// Workspace, DB, task queue, and search. Timeline first paint waits here.
   Future<String?> _initCore() async {
-    final userId = await UserStorage.getUserId();
+    var userId = await UserStorage.getUserId();
+    if (userId != null) {
+      // Restores begin with a signed-in account. Recovery can reinstate the
+      // previous account when importing another user's backup.
+      await BackupService.recoverInterruptedRestore();
+      userId = await UserStorage.getUserId();
+    }
     if (AppDatabase.isInitialized &&
         LocalTaskExecutor.instance.currentUserId != null) {
       await _closeAccountWorkspace();
@@ -202,7 +209,7 @@ class MemexRouter {
     UserNotificationService.instance.init();
     CardDetailNotifier.instance.init();
 
-    _registerEventSubscriptions();
+    registerBuiltInEventSubscriptions();
     initCustomAgentHandler();
     registerBuiltInEventSerializers();
     SearchService.instance.init(userId);
@@ -233,9 +240,11 @@ class MemexRouter {
           character: primaryCompanion!,
         );
         if (generation != _initGeneration) return;
-        await CharacterInitiativeService.instance.ensureScheduled(
-          userId: userId,
-        );
+        if (await CommentSettingsService.isCharacterAutonomyEnabled(userId) &&
+            generation == _initGeneration) {
+          await CharacterInitiativeService.instance
+              .ensureScheduled(userId: userId);
+        }
       }
 
       if (generation != _initGeneration) return;
@@ -249,13 +258,20 @@ class MemexRouter {
   String?
       _targetUserIdForInit; // Track the user ID we are currently initializing for
 
-  void _registerEventSubscriptions() {
-    final eventBus = GlobalEventBus.instance;
+  /// Task subscriptions that must exist in both the foreground isolate and a
+  /// WorkManager isolate. A card saved in the background publishes the same
+  /// events, and those events only enqueue follow-up work when a subscriber
+  /// is registered in that isolate.
+  ///
+  /// UI observers stay on the foreground path.
+  @visibleForTesting
+  static void registerBuiltInEventSubscriptions({GlobalEventBus? eventBus}) {
+    final bus = eventBus ?? GlobalEventBus.instance;
 
     // Capture happens inside SuperAgent. After a new card is saved,
     // SuperAgent re-publishes this event so independent consumers such as
     // comment_agent can react through the persistent task queue.
-    eventBus.subscribe(
+    bus.subscribe(
       eventType: SystemEventTypes.userInputSubmitted,
       subscription: EventTaskSubscription(
         subscriptionId: 'comment_agent',
@@ -276,29 +292,37 @@ class MemexRouter {
 
     // The primary companion privately transforms each new record into its own
     // workspace before deciding whether the moment warrants contact.
-    eventBus.subscribe(
+    bus.subscribe(
       eventType: SystemEventTypes.userInputSubmitted,
       subscription: EventTaskSubscription(
         subscriptionId: 'character_perception',
         taskType: 'character_perception_task',
         scheduleDelaySeconds: 20,
         maxRetries: 3,
-        payloadBuilder: (_, event) {
+        payloadBuilder: (userId, event) async {
+          // Comments wait for this task. An empty observation completes locally
+          // and stays empty even if autonomy is enabled before it runs.
+          if (!await CommentSettingsService.isCharacterAutonomyEnabled(
+              userId)) {
+            return {};
+          }
           final p = event.payload as UserInputSubmittedPayload;
-          return Future.value({
+          return {
             'source_event_id': event.eventId,
             'fact_id': p.factId,
             'combined_text': p.combinedText,
             'created_at_ts': p.createdAtTs,
-          });
+          };
         },
       ),
     );
 
-    eventBus.subscribe(
+    bus.subscribe(
       eventType: SystemEventTypes.userInputSubmitted,
       subscription: EventTaskSubscription(
         subscriptionId: 'character_initiative',
+        shouldEnqueue: (userId, _) =>
+            CommentSettingsService.isCharacterAutonomyEnabled(userId),
         taskType: CharacterInitiativeService.taskType,
         scheduleDelaySeconds: 20,
         requiresSuccessOf: const ['comment_agent', 'character_perception'],
@@ -313,7 +337,7 @@ class MemexRouter {
       ),
     );
 
-    eventBus.subscribe(
+    bus.subscribe(
       eventType: SystemEventTypes.cardCommentPosted,
       subscription: EventTaskSubscription(
         subscriptionId: 'ai_reply',
@@ -377,17 +401,19 @@ class MemexRouter {
 
   Future<void> ensureInitialized() => _ensureInitialized();
 
-  /// Initializes only the task queue pieces needed from a WorkManager callback
-  /// isolate.
+  /// Initializes the task queue for a WorkManager callback isolate.
   ///
-  /// Keep this as a background-only entry point. It deliberately avoids
-  /// front-end observers, UI notifiers, event subscriptions, search startup, and
-  /// platform background surfaces that are already owned by the foreground
-  /// isolate.
+  /// Registers the same built-in business subscriptions as foreground init,
+  /// including capture follow-ups and the search index. UI notifiers and
+  /// platform background monitors stay on the foreground isolate.
   static Future<void> ensureTaskQueueInitializedForBackgroundTask(
     String userId, {
     LocalTaskExecutor? executor,
   }) async {
+    await BackupService.recoverInterruptedRestore();
+    if (userId != await UserStorage.getUserId()) {
+      throw StateError('Active account changed during restore recovery');
+    }
     final dataRoot = await UserStorage.resolveDataRoot(userId);
     await FileSystemService.init(dataRoot);
     await ChatSessionStorage.instance.ensureMigrated(userId);
@@ -397,8 +423,10 @@ class MemexRouter {
     final taskExecutor = executor ?? LocalTaskExecutor.instance;
     AgentActivityService.setInstance(LocalAgentActivityService.instance);
     _registerTaskHandlers(taskExecutor);
+    registerBuiltInEventSubscriptions();
     initCustomAgentHandler();
     registerBuiltInEventSerializers();
+    await SearchService.instance.initForBackground(userId);
     await CustomAgentConfigService.instance.registerAll(userId);
   }
 
@@ -490,20 +518,22 @@ class MemexRouter {
 
   /// Apply latest per-user workspace storage configuration immediately.
   /// Rebuilds card cache for current user so reads reflect new workspace root.
-  Future<void> applyWorkspaceStorageChange() async {
-    final userId = await UserStorage.getUserId();
-    if (userId != null) HydratedCardCache.instance.clearUser(userId);
-    await _abandonCardCacheRebuild();
-    final dataRoot = await UserStorage.resolveDataRoot(userId);
-    await FileSystemService.init(dataRoot);
-    if (userId != null && userId.isNotEmpty) {
-      await ChatSessionStorage.instance.ensureMigrated(userId);
-      try {
-        await FileSystemService.instance.rebuildCardCache(userId);
-      } catch (e) {
-        _logger.warning('Failed to rebuild cache after storage switch: $e');
+  Future<void> applyWorkspaceStorageChange(
+      {required String expectedUserId,
+      StorageLocation? location,
+      String? customPath,
+      Duration waitTimeout = const Duration(seconds: 30)}) {
+    return _serializeAccountChange(() async {
+      if (await UserStorage.getUserId() != expectedUserId) {
+        throw StateError('Active account changed before storage switch');
       }
-    }
+      await WorkspaceStorageService.instance.apply(
+        userId: expectedUserId,
+        location: location,
+        customPath: customPath,
+        waitTimeout: waitTimeout,
+      );
+    });
   }
 
   Future<BackupSnapshot?> maybeRunAutoBackup({
@@ -589,7 +619,10 @@ class MemexRouter {
   Future<void> _serializeAccountChange(Future<void> Function() operation) {
     final previous = _accountChange ?? Future<void>.value();
     late final Future<void> change;
-    change = previous.then((_) => operation()).whenComplete(() {
+    change = previous
+        .catchError((Object _, StackTrace __) {})
+        .then((_) => operation())
+        .whenComplete(() {
       if (identical(change, _accountChange)) _accountChange = null;
     });
     _accountChange = change;
@@ -805,7 +838,12 @@ class MemexRouter {
     await _ensureInitialized();
     final userId = await UserStorage.getUserId();
     if (userId == null) return;
-    await CommentSettingsService.save(userId, settings);
+    await CommentSettingsService.update(
+      userId,
+      settings,
+      onAutonomyEnabled:
+          CharacterInitiativeService.instance.ensureCompanionWake,
+    );
   }
 
   Future<AppUpdateSettings> getAppUpdateSettings() {

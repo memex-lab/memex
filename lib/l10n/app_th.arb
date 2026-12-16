@@ -1238,6 +1238,8 @@
   "yesterday": "เมื่อวาน",
   "showInsightTextTitle": "แสดงความคิดเห็นข้อมูลเชิงลึก Memex",
   "showInsightTextDesc": "แสดงข้อมูลเชิงลึก Memex เป็นความคิดเห็นปักหมุดในส่วนความคิดเห็นรายละเอียดบัตรหรือไม่",
+  "enableCharacterAutonomyTitle": "การรับรู้และการเริ่มติดต่อของตัวละคร",
+  "enableCharacterAutonomyDesc": "อนุญาตให้เพื่อนคู่ใจจดจำบันทึกใหม่ในเบื้องหลังและตัดสินใจว่าจะส่งข้อความถึงคุณเมื่อใด",
   "enableCharacterCommentTitle": "ความคิดเห็นอัตโนมัติของตัวละคร",
   "enableCharacterCommentDesc": "ตัวละครจะแสดงความคิดเห็นอัตโนมัติเมื่อมีบันทึกใหม่",
   "maxCommentCharactersTitle": "ตัวอักษรความคิดเห็นสูงสุด",

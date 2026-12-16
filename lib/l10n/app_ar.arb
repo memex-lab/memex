@@ -1240,6 +1240,8 @@
   "yesterday": "أمس",
   "showInsightTextTitle": "عرض تعليق رؤية Memex",
   "showInsightTextDesc": "هل يتم عرض رؤية Memex كتعليق مثبت في قسم تعليقات تفاصيل البطاقة.",
+  "enableCharacterAutonomyTitle": "إدراك الشخصية والتواصل الاستباقي",
+  "enableCharacterAutonomyDesc": "اسمح لرفيقك بتذكّر التدوينات الجديدة في الخلفية وتحديد متى يتواصل معك.",
   "enableCharacterCommentTitle": "تعليق الشخصيات تلقائيا",
   "enableCharacterCommentDesc": "تعلق الشخصيات تلقائيا على السجلات الجديدة.",
   "maxCommentCharactersTitle": "أقصى عدد شخصيات معلقة",

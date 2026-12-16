@@ -1,5 +1,6 @@
 import 'package:memex/agent/character_agent/character_agent.dart';
 import 'package:memex/data/services/character_service.dart';
+import 'package:memex/data/services/comment_settings_service.dart';
 import 'package:memex/data/services/character_execution_coordinator.dart';
 import 'package:memex/data/services/character_workspace_service.dart';
 import 'package:memex/data/services/local_task_executor.dart';
@@ -62,6 +63,9 @@ class CharacterPerceptionTaskHandler {
       userId: userId,
       characterId: character.id,
       action: () async {
+        if (!await CommentSettingsService.isCharacterAutonomyEnabled(userId)) {
+          return;
+        }
         final factId = payload['fact_id'] as String?;
         final sourceEventId = payload['source_event_id'] as String? ??
             context.bizId ??
@@ -84,6 +88,10 @@ class CharacterPerceptionTaskHandler {
             character.id,
           );
           for (final observation in pending) {
+            if (!await CommentSettingsService.isCharacterAutonomyEnabled(
+                userId)) {
+              return;
+            }
             await _observationDigester(
               userId: userId,
               character: character,

@@ -479,6 +479,23 @@ class SettingsRegistry {
           ],
         ),
         SettingsItem(
+          id: 'settings.character_autonomy',
+          titleGetter: () => UserStorage.l10n.enableCharacterAutonomyTitle,
+          descriptionGetter: () => UserStorage.l10n.enableCharacterAutonomyDesc,
+          keywords: const [
+            '角色感知',
+            '主动联系',
+            '角色记忆',
+            'character perception',
+            'proactive contact'
+          ],
+          icon: Icons.psychology_outlined,
+          navigationTarget:
+              NavigationTarget(pageBuilder: (_) => const SettingsPage()),
+          parentPathGetter: () =>
+              [UserStorage.l10n.personalCenter, UserStorage.l10n.settings],
+        ),
+        SettingsItem(
           id: 'settings.max_comment_characters',
           titleGetter: () => UserStorage.l10n.maxCommentCharactersTitle,
           descriptionGetter: () => UserStorage.l10n.maxCommentCharactersDesc,

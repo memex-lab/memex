@@ -1240,6 +1240,8 @@
   "yesterday": "Ayer",
   "showInsightTextTitle": "Mostrar comentario de insight de Memex",
   "showInsightTextDesc": "Si se muestra el insight de Memex como comentario fijado en la sección de comentarios del detalle de la tarjeta.",
+  "enableCharacterAutonomyTitle": "Percepción y contacto proactivo",
+  "enableCharacterAutonomyDesc": "Permite que tu acompañante recuerde las nuevas entradas en segundo plano y decida cuándo escribirte.",
   "enableCharacterCommentTitle": "Comentario automático de personaje",
   "enableCharacterCommentDesc": "Los personajes comentan automáticamente en registros nuevos.",
   "maxCommentCharactersTitle": "Máximo de personajes comentando",

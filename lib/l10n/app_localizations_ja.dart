@@ -2664,6 +2664,13 @@ class AppLocalizationsJa extends AppLocalizations {
       'カード詳細のコメント欄で、Memex インサイトを固定コメントとして表示するかどうか。';
 
   @override
+  String get enableCharacterAutonomyTitle => 'キャラクターの記憶と自発的な連絡';
+
+  @override
+  String get enableCharacterAutonomyDesc =>
+      'パートナーがバックグラウンドで新しい記録を覚え、いつメッセージを送るか判断します。';
+
+  @override
   String get enableCharacterCommentTitle => 'キャラクター自動コメント';
 
   @override

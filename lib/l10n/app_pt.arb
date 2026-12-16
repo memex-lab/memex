@@ -1240,6 +1240,8 @@
   "yesterday": "Ontem",
   "showInsightTextTitle": "Mostrar comentário de insight do Memex",
   "showInsightTextDesc": "Se deve mostrar o insight do Memex como comentário fixado na seção de comentários do detalhe do cartão.",
+  "enableCharacterAutonomyTitle": "Percepção e contato proativo",
+  "enableCharacterAutonomyDesc": "Permita que seu companheiro se lembre de novos registros em segundo plano e decida quando enviar uma mensagem.",
   "enableCharacterCommentTitle": "Comentário automático de personagem",
   "enableCharacterCommentDesc": "Personagens comentam automaticamente em novos registros.",
   "maxCommentCharactersTitle": "Máximo de personagens comentando",

@@ -2765,6 +2765,13 @@ class AppLocalizationsFr extends AppLocalizations {
       'Indique s\'il faut afficher l\'insight Memex comme commentaire épinglé dans la section commentaires du détail de la carte.';
 
   @override
+  String get enableCharacterAutonomyTitle => 'Perception et prise de contact';
+
+  @override
+  String get enableCharacterAutonomyDesc =>
+      'Autorisez votre compagnon à mémoriser les nouvelles entrées en arrière-plan et à décider quand vous écrire.';
+
+  @override
   String get enableCharacterCommentTitle =>
       'Commentaire automatique des personnages';
 

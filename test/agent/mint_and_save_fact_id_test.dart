@@ -345,10 +345,31 @@ void main() {
       );
       expect(result.isError, isTrue);
       expect(_text(result), contains('fs://'));
-      expect(
-        await FileSystemService.instance.readCardFile(userId, factId),
-        isNull,
+      final placeholder =
+          await FileSystemService.instance.readCardFile(userId, factId);
+      expect(placeholder?.status, 'processing');
+
+      final saved = await _runToolCall(
+        tool: _tool('save_timeline_card'),
+        arguments: {
+          'fact_id': factId,
+          'title': 'Dinner',
+          'fact': 'Dinner was spicy.',
+          'ui_configs': [
+            {
+              'template_id': 'article',
+              'data': {'body': 'Dinner was spicy.'},
+            },
+          ],
+        },
+        metadata: {'userId': userId},
       );
+      expect(saved.isError, isFalse);
+      final card =
+          await FileSystemService.instance.readCardFile(userId, factId);
+      expect(card?.status, 'completed');
+      expect(card?.title, 'Dinner');
+      expect(card?.fact, isNot(contains('fs://')));
     });
   });
 }

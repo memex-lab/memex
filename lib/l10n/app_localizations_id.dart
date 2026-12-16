@@ -2742,6 +2742,14 @@ class AppLocalizationsId extends AppLocalizations {
       'Apakah insight Memex ditampilkan sebagai komentar yang disematkan di bagian komentar detail kartu.';
 
   @override
+  String get enableCharacterAutonomyTitle =>
+      'Persepsi karakter dan kontak proaktif';
+
+  @override
+  String get enableCharacterAutonomyDesc =>
+      'Izinkan pendamping mengingat catatan baru di latar belakang dan memutuskan kapan akan menghubungi Anda.';
+
+  @override
   String get enableCharacterCommentTitle => 'Komentar otomatis karakter';
 
   @override

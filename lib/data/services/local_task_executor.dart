@@ -221,6 +221,10 @@ class LocalTaskExecutor {
   String? get currentUserId => _currentUserId;
   bool get isRunning => _isRunning;
 
+  /// A claimed handler can still be writing after [stop] has cleared [isRunning].
+  bool get hasInFlightHandlers =>
+      _isProcessing || _activeExecutions.isNotEmpty;
+
   // Handlers registry
   final Map<String, TaskHandler> _handlers = {};
   final Map<String, TaskConcurrencyPolicy> _concurrencyPolicies = {};

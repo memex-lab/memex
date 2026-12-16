@@ -1238,6 +1238,8 @@
   "yesterday": "Ieri",
   "showInsightTextTitle": "Mostra il commento di approfondimento Memex",
   "showInsightTextDesc": "Se mostrare l'approfondimento Memex come commento appuntato nella sezione dei commenti sui dettagli della carta.",
+  "enableCharacterAutonomyTitle": "Percezione e contatto spontaneo",
+  "enableCharacterAutonomyDesc": "Consenti al tuo compagno di ricordare le nuove annotazioni in background e decidere quando scriverti.",
   "enableCharacterCommentTitle": "Commento automatico dei caratteri",
   "enableCharacterCommentDesc": "I personaggi commentano automaticamente i nuovi record.",
   "maxCommentCharactersTitle": "Numero massimo di caratteri di commento",

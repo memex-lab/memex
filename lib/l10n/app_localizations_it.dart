@@ -2775,6 +2775,13 @@ class AppLocalizationsIt extends AppLocalizations {
       'Se mostrare l\'approfondimento Memex come commento appuntato nella sezione dei commenti sui dettagli della carta.';
 
   @override
+  String get enableCharacterAutonomyTitle => 'Percezione e contatto spontaneo';
+
+  @override
+  String get enableCharacterAutonomyDesc =>
+      'Consenti al tuo compagno di ricordare le nuove annotazioni in background e decidere quando scriverti.';
+
+  @override
   String get enableCharacterCommentTitle => 'Commento automatico dei caratteri';
 
   @override

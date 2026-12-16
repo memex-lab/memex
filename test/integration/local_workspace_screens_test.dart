@@ -1,3 +1,4 @@
+import 'package:memex/data/services/event_bus_service.dart';
 import 'package:memex/utils/result.dart';
 import 'dart:convert';
 import 'package:provider/provider.dart';
@@ -35,6 +36,7 @@ import 'package:memex/ui/insight/view_models/insight_viewmodel.dart';
 import 'package:memex/ui/character/view_models/persona_avatar_viewmodel.dart';
 import 'package:memex/ui/core/widgets/local_image.dart';
 import 'package:memex/ui/timeline/widgets/timeline_card_detail_screen.dart';
+import 'package:memex/ui/settings/widgets/data_storage_page.dart';
 import 'package:memex/ui/settings/widgets/settings_page.dart';
 import 'package:memex/utils/user_storage.dart';
 // ignore: depend_on_referenced_packages
@@ -153,6 +155,24 @@ void main() {
     await timeline.load.execute();
   });
 
+  testWidgets(
+      'storage selection becomes available again when its safety backup fails',
+      (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: DataStoragePage()));
+    final option = find.text(UserStorage.l10n.storageLocationApp);
+    await waitFor(tester, option);
+    // Simulate the active session ending while the settings route is open.
+    await UserStorage.saveUser('');
+    addTearDown(() => UserStorage.saveUser(user));
+    await tester.tap(option);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('No user logged in'), findsOneWidget);
+    expect(find.text(UserStorage.l10n.switchingStorage), findsNothing);
+    expect(await UserStorage.getWorkspaceStorageLocation(user),
+        StorageLocation.custom);
+    expect(option.hitTestable(), findsOneWidget);
+  });
+
   testWidgets('change speech language and model and reopen Settings',
       (tester) async {
     final language = find.byKey(const Key('local-speech-language'));
@@ -190,6 +210,34 @@ void main() {
     expect(hint, findsNothing);
   });
 
+  testWidgets(
+      'restored cards appear on the mounted timeline without pulling to refresh',
+      (tester) async {
+    timeline.init();
+    timeline.removeCardById(id);
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(
+          body: TimelineScreen(
+              viewModel: timeline,
+              insightViewModel: insight,
+              personaAvatarViewModel: persona,
+              onInputTap: () {})),
+    ));
+    final card = find.byKey(ValueKey(id));
+    expect(card, findsNothing);
+    await tester.runAsync(() async {
+      EventBusService.instance.emitEvent(
+          BackupRestoredMessage(userId: user, sourcePath: 'test.memex'));
+      for (var i = 0; i < 100 && timeline.cards.isEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+    });
+    await waitFor(tester, card.hitTestable());
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('post a comment in detail and read it after reopening the screen',
       (tester) async {
     Widget screen() => MaterialApp(
@@ -205,6 +253,15 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: SettingsPage()));
     final autoTitle = find.text(UserStorage.l10n.enableCharacterCommentTitle);
     await tester.scrollUntilVisible(autoTitle, 200);
+    // The preference is editable once its persisted value has loaded.
+    await waitFor(
+      tester,
+      find.ancestor(
+        of: autoTitle,
+        matching: find.byWidgetPredicate(
+            (widget) => widget is SwitchListTile && widget.onChanged != null),
+      ),
+    );
     await tester.tap(autoTitle);
     final tile =
         find.ancestor(of: autoTitle, matching: find.byType(SwitchListTile));

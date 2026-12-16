@@ -1240,6 +1240,8 @@
   "yesterday": "昨天",
   "showInsightTextTitle": "顯示 Memex 洞察評論",
   "showInsightTextDesc": "是否在卡片詳情的評論區中，將 Memex 洞察顯示為置頂評論。",
+  "enableCharacterAutonomyTitle": "角色自動感知與主動聯絡",
+  "enableCharacterAutonomyDesc": "允許陪伴角色在背景記住新紀錄，並決定何時主動傳送私訊。",
   "enableCharacterCommentTitle": "角色自動評論",
   "enableCharacterCommentDesc": "角色會自動對新記錄發表評論。",
   "maxCommentCharactersTitle": "最多評論角色數",

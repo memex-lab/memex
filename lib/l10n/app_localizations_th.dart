@@ -2717,6 +2717,14 @@ class AppLocalizationsTh extends AppLocalizations {
       'แสดงข้อมูลเชิงลึก Memex เป็นความคิดเห็นปักหมุดในส่วนความคิดเห็นรายละเอียดบัตรหรือไม่';
 
   @override
+  String get enableCharacterAutonomyTitle =>
+      'การรับรู้และการเริ่มติดต่อของตัวละคร';
+
+  @override
+  String get enableCharacterAutonomyDesc =>
+      'อนุญาตให้เพื่อนคู่ใจจดจำบันทึกใหม่ในเบื้องหลังและตัดสินใจว่าจะส่งข้อความถึงคุณเมื่อใด';
+
+  @override
   String get enableCharacterCommentTitle => 'ความคิดเห็นอัตโนมัติของตัวละคร';
 
   @override

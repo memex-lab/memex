@@ -46,6 +46,10 @@ plan explains why.
 - Run the smallest meaningful targeted tests while iterating, then run
   `flutter test` and `flutter analyze` before publishing when feasible. If a
   command is not run, the PR test plan must state the exact reason.
+- Before opening a PR or claiming a fix is done, run diff-selected verification
+  via `python3 scripts/verify_pr.py --base origin/main` and follow
+  `.agents/skills/verify/SKILL.md` to check touched subsystem invariants and
+  report any uncovered conditions.
 
 ## Architecture
 

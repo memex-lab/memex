@@ -1240,6 +1240,8 @@
   "yesterday": "Gestern",
   "showInsightTextTitle": "Memex Insight-Kommentar anzeigen",
   "showInsightTextDesc": "Ob der Memex-Einblick als angehefteter Kommentar im Kommentarbereich mit den Kartendetails angezeigt werden soll.",
+  "enableCharacterAutonomyTitle": "Wahrnehmung und Kontaktaufnahme",
+  "enableCharacterAutonomyDesc": "Deine Begleitfigur kann sich neue Einträge im Hintergrund merken und entscheiden, wann sie sich meldet.",
   "enableCharacterCommentTitle": "Automatischer Charakterkommentar",
   "enableCharacterCommentDesc": "Charaktere kommentieren neue Datensätze automatisch.",
   "maxCommentCharactersTitle": "Max. kommentierende Zeichen",

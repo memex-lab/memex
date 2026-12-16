@@ -2727,6 +2727,13 @@ class AppLocalizationsFa extends AppLocalizations {
       'نمایش بینش Memex به‌عنوان نظر سنجاق‌شده در بخش نظرات جزئیات کارت.';
 
   @override
+  String get enableCharacterAutonomyTitle => 'درک شخصیت و آغاز گفتگو';
+
+  @override
+  String get enableCharacterAutonomyDesc =>
+      'به همراهت اجازه بده در پس‌زمینه نوشته‌های جدید را به خاطر بسپارد و تصمیم بگیرد چه زمانی به تو پیام بدهد.';
+
+  @override
   String get enableCharacterCommentTitle => 'نظر خودکار شخصیت';
 
   @override

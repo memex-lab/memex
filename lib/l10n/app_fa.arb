@@ -1240,6 +1240,8 @@
   "yesterday": "دیروز",
   "showInsightTextTitle": "نمایش نظر بینش Memex",
   "showInsightTextDesc": "نمایش بینش Memex به‌عنوان نظر سنجاق‌شده در بخش نظرات جزئیات کارت.",
+  "enableCharacterAutonomyTitle": "درک شخصیت و آغاز گفتگو",
+  "enableCharacterAutonomyDesc": "به همراهت اجازه بده در پس‌زمینه نوشته‌های جدید را به خاطر بسپارد و تصمیم بگیرد چه زمانی به تو پیام بدهد.",
   "enableCharacterCommentTitle": "نظر خودکار شخصیت",
   "enableCharacterCommentDesc": "شخصیت‌ها به‌طور خودکار روی رکوردهای جدید نظر می‌گذارند.",
   "maxCommentCharactersTitle": "حداکثر شخصیت‌های نظردهنده",

@@ -2709,6 +2709,13 @@ class AppLocalizationsAr extends AppLocalizations {
       'هل يتم عرض رؤية Memex كتعليق مثبت في قسم تعليقات تفاصيل البطاقة.';
 
   @override
+  String get enableCharacterAutonomyTitle => 'إدراك الشخصية والتواصل الاستباقي';
+
+  @override
+  String get enableCharacterAutonomyDesc =>
+      'اسمح لرفيقك بتذكّر التدوينات الجديدة في الخلفية وتحديد متى يتواصل معك.';
+
+  @override
   String get enableCharacterCommentTitle => 'تعليق الشخصيات تلقائيا';
 
   @override

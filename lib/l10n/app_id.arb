@@ -1240,6 +1240,8 @@
   "yesterday": "Kemarin",
   "showInsightTextTitle": "Tampilkan komentar insight Memex",
   "showInsightTextDesc": "Apakah insight Memex ditampilkan sebagai komentar yang disematkan di bagian komentar detail kartu.",
+  "enableCharacterAutonomyTitle": "Persepsi karakter dan kontak proaktif",
+  "enableCharacterAutonomyDesc": "Izinkan pendamping mengingat catatan baru di latar belakang dan memutuskan kapan akan menghubungi Anda.",
   "enableCharacterCommentTitle": "Komentar otomatis karakter",
   "enableCharacterCommentDesc": "Karakter otomatis mengomentari catatan baru.",
   "maxCommentCharactersTitle": "Maks. karakter yang berkomentar",

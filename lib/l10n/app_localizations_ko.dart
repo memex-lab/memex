@@ -2665,6 +2665,13 @@ class AppLocalizationsKo extends AppLocalizations {
       '카드 세부 댓글 섹션에서 Memex 인사이트를 고정 댓글로 표시할지 여부입니다.';
 
   @override
+  String get enableCharacterAutonomyTitle => '캐릭터의 기록 인식 및 먼저 연락하기';
+
+  @override
+  String get enableCharacterAutonomyDesc =>
+      '동반자가 백그라운드에서 새 기록을 기억하고 언제 먼저 연락할지 결정하도록 합니다.';
+
+  @override
   String get enableCharacterCommentTitle => '캐릭터 자동 댓글';
 
   @override

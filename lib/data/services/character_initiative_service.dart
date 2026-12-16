@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:memex/data/services/local_task_executor.dart';
+import 'package:memex/data/services/character_service.dart';
 
 class CharacterInitiativeService {
   CharacterInitiativeService._({
@@ -33,6 +34,12 @@ class CharacterInitiativeService {
 
   final LocalTaskExecutor _taskExecutor;
   final DateTime Function() _clock;
+
+  Future<void> ensureCompanionWake(String userId) async {
+    final companion =
+        await CharacterService.instance.getPrimaryCompanion(userId);
+    if (companion?.enabled == true) await ensureScheduled(userId: userId);
+  }
 
   /// Restores the primary companion's wake loop after an upgrade or restart.
   /// Existing pending or processing work is left at the time the character
