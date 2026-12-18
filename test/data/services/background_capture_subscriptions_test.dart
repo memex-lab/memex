@@ -290,6 +290,24 @@ void main() {
     expect(indexed.map((row) => row['fact_id']), contains(factId));
   });
 
+  test('a failed PKM listing keeps the pending FTS rebuild', () async {
+    await FileSystemService.init(root.path);
+    await AppDatabase.init(userId);
+    await AppDatabase.instance.markFtsRebuildPending();
+    final pkm = Directory(FileSystemService.instance.getPkmPath(userId));
+    await pkm.create(recursive: true);
+    SearchService.instance.debugListPkmEntities = (_) async {
+      throw const FileSystemException('listing failed');
+    };
+    addTearDown(() => SearchService.instance.debugListPkmEntities = null);
+
+    await expectLater(
+      SearchService.instance.rebuildPkmFtsIndex(userId),
+      throwsA(isA<FileSystemException>()),
+    );
+    expect(await AppDatabase.instance.readFtsRebuildPending(), isTrue);
+  });
+
   test('a new user does not join the previous user migration rebuild',
       () async {
     await FileSystemService.init(root.path);
