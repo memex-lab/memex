@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 // Exercise the same Material widget types as production on Flutter 3.41 and 3.50.
@@ -15,12 +16,14 @@ import 'package:memex/data/services/local_asset_server.dart';
 import 'package:memex/data/services/local_task_executor.dart';
 import 'package:memex/data/services/task_handlers/comment_agent_handler.dart';
 import 'package:memex/domain/models/card_model.dart';
+import 'package:memex/domain/models/llm_config.dart';
 import 'package:memex/ui/settings/widgets/settings_page.dart';
 import 'package:memex/utils/user_storage.dart';
 // ignore: depend_on_referenced_packages
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../helpers/journal_model_fixture.dart';
 import '../helpers/workspace_test_paths.dart';
 
 void main() {
@@ -32,7 +35,9 @@ void main() {
     late MemexRouter router;
     late FileSystemService fs;
     const user = 'reader';
-    const cardId = '2026/05/18.md#ts_1';
+    late HttpServer server;
+    var requests = 0;
+    final canSkip = <bool>[];
     await tester.binding.setSurfaceSize(const Size(800, 1600));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -71,85 +76,66 @@ void main() {
       await entered.future.timeout(const Duration(seconds: 10));
       release.complete();
       expect(
-        await router
-            .sendMessage('')
-            .first
-            .timeout(const Duration(seconds: 10)),
+        await router.sendMessage('').first.timeout(const Duration(seconds: 10)),
         isA<ChatErrorEvent>(),
       );
       await LocalTaskExecutor.instance.stopAndWaitForActiveTasks();
       fs = FileSystemService.instance;
-      await fs.writeYamlFile(
-        fs.getCardPath(user, cardId),
-        const CardData(
-          factId: cardId,
-          timestamp: 1,
-          status: 'completed',
-          tags: [],
-          uiConfigs: [],
-          fact: 'A quiet afternoon walk',
-        ).toJson(),
-      );
       await CharacterService.instance.getAllCharacters(user);
+      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() async {
+        await server.close(force: true);
+      });
+      await UserStorage.saveLLMConfigs([
+        LLMConfig(
+            key: LLMConfig.defaultClientKey,
+            type: LLMConfig.typeChatCompletion,
+            modelId: 'journal-test',
+            apiKey: 'fixture',
+            baseUrl: 'http://127.0.0.1:${server.port}/v1'),
+      ]);
+      server.listen((request) async {
+        requests++;
+        final body = jsonDecode(await utf8.decoder.bind(request).join()) as Map;
+        final tools = (body['tools'] as List? ?? [])
+            .map((tool) => tool['function']['name'])
+            .toSet();
+        final messages = body['messages'] as List;
+        final save = tools.contains('SaveComment') &&
+            !messages.any((message) => message['role'] == 'tool');
+        if (save) canSkip.add(tools.contains('SkipComment'));
+        // Deliberately offer one more character than the saved limit.
+        await sendModelReply(request,
+            streaming: body['stream'] == true,
+            callId: 'comment_$requests',
+            name: save ? 'SaveComment' : null,
+            arguments: {'content': 'Noted.'},
+            text: tools.isEmpty ? '4,2,3' : 'Done.');
+      });
     });
 
-    final posted = <String>[];
-    var requestedMax = 0;
-    final handler = CommentAgentTaskHandler(
-      llmConfigured: () async => true,
-      selectMany: ({
-        required userId,
-        required inputContent,
-        required factId,
-        required maxCharacters,
-      }) async {
-        requestedMax = maxCharacters;
-        final enabled = (await CharacterService.instance.getAllCharacters(
-          userId,
-        ))
-            .where((character) => character.enabled)
-            .toList();
-        return enabled;
-      },
-      postReply: ({
-        required cardId,
-        required userId,
-        required characterId,
-        required rawInputContent,
-        locationContextReminder,
-        inputDateTime,
-        required forceReply,
-      }) async {
-        posted.add(characterId);
-        await fs.updateCardFile(userId, cardId, (card) {
-          return card.copyWith(
-            comments: [
-              ...card.comments,
-              CardComment(
-                id: 'comment-${posted.length}',
-                content: 'noted',
-                isAi: true,
-                timestamp: posted.length,
-                characterId: characterId,
+    Future<List<String?>> runRecord(int index, String text) async {
+      final cardId = '2026/05/18.md#ts_$index';
+      await fs.writeYamlFile(
+          fs.getCardPath(user, cardId),
+          CardData(
+                  factId: cardId,
+                  timestamp: index,
+                  status: 'completed',
+                  tags: const [],
+                  uiConfigs: const [],
+                  fact: text)
+              .toJson());
+      await HttpOverrides.runWithHttpOverrides(
+          () => handleCommentAgentImpl(
+                user,
+                {'fact_id': cardId, 'combined_text': text},
+                TaskContext(
+                    taskId: 'comment-$index', taskType: 'comment_agent_task'),
               ),
-            ],
-          );
-        });
-      },
-    );
-
-    Future<List<String>> commentsOnCard() async {
+          JournalHttpOverrides(server.port));
       final card = await fs.readCardFile(user, cardId);
-      return card?.comments.map((comment) => comment.characterId ?? '').toList() ??
-          const [];
-    }
-
-    Future<void> runRecord(String text) {
-      return handler.call(
-        user,
-        {'fact_id': cardId, 'combined_text': text},
-        TaskContext(taskId: 'comment-e2e', taskType: 'comment_agent_task'),
-      );
+      return card!.comments.map((comment) => comment.characterId).toList();
     }
 
     final commentTitle =
@@ -187,30 +173,15 @@ void main() {
     final slider = find.byType(Slider);
     await tester.scrollUntilVisible(slider, 200);
     await tester.ensureVisible(slider);
-    final elapsed = Stopwatch()..start();
-    while (elapsed.elapsed < const Duration(seconds: 5)) {
-      final widget = tester.widget<Slider>(slider);
-      if (widget.onChanged != null) break;
-      await tester.pump(const Duration(milliseconds: 50));
-    }
-    await tester.tap(slider);
-    await tester.pump();
-    var savedMax = 1;
-    final maxWait = Stopwatch()..start();
-    while (maxWait.elapsed < const Duration(seconds: 10)) {
-      final settings =
-          await tester.runAsync(() => CommentSettingsService.load(user));
-      if (settings != null && settings.maxCommentCharacters > 1) {
-        savedMax = settings.maxCommentCharacters;
-        break;
-      }
-      await tester.pump(const Duration(milliseconds: 50));
-    }
-    expect(savedMax, greaterThan(1));
-    expect(savedMax, lessThan(5));
-
+    final track = tester.getRect(slider);
+    await tester.tapAt(Offset(track.left + track.width / 4, track.center.dy));
     await tester.pump();
     await waitForSwitch(true);
+    expect(
+        (await tester.runAsync(() => CommentSettingsService.load(user)))!
+            .maxCommentCharacters,
+        2);
+
     await tester.scrollUntilVisible(commentTitle, -200);
     await tester.ensureVisible(commentTitle);
     await tester.tap(commentTitle);
@@ -221,25 +192,19 @@ void main() {
       isFalse,
     );
 
-    await tester.runAsync(() => runRecord('A quiet afternoon walk'));
-    expect(posted, isEmpty);
-    expect(await tester.runAsync(commentsOnCard), isEmpty);
-
-    await tester.runAsync(() => runRecord('Tell @Bestie I finally slept'));
-    expect(posted, ['5']);
-    expect(await tester.runAsync(commentsOnCard), ['5']);
+    expect(await tester.runAsync(() => runRecord(1, 'A quiet afternoon walk')),
+        isEmpty);
+    expect(requests, 0);
+    expect(
+        await tester
+            .runAsync(() => runRecord(2, 'Tell @Bestie I finally slept')),
+        ['5']);
+    expect(canSkip, [false]);
 
     await tester.tap(commentTitle);
     await waitForSwitch(true);
-    posted.clear();
-    await tester.runAsync(() async {
-      await fs.updateCardFile(user, cardId, (card) {
-        return card.copyWith(comments: const []);
-      });
-      await runRecord('A long day at the desk');
-    });
-    expect(requestedMax, savedMax);
-    expect(posted.length, savedMax);
-    expect(await tester.runAsync(commentsOnCard), posted);
+    expect(await tester.runAsync(() => runRecord(3, 'A long day at the desk')),
+        ['4', '2']);
+    expect(canSkip, [false, true, true]);
   });
 }

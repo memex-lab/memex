@@ -8,7 +8,6 @@ import 'package:memex/data/services/character_service.dart';
 import 'package:memex/data/services/comment_settings_service.dart';
 import 'package:memex/data/services/file_system_service.dart';
 import 'package:memex/domain/models/card_model.dart';
-import 'package:memex/domain/models/character_model.dart';
 import 'package:memex/utils/mention_parser.dart';
 import 'package:memex/data/services/task_handlers/llm_error_utils.dart';
 import 'package:memex/utils/user_storage.dart';
@@ -18,248 +17,140 @@ import 'package:memex/utils/time_context.dart';
 
 final _logger = Logger('CommentAgentHandler');
 
-typedef CommentCharacterPoster = Future<void> Function({
-  required String cardId,
-  required String userId,
-  required String characterId,
-  required String rawInputContent,
-  String? locationContextReminder,
-  DateTime? inputDateTime,
-  required bool forceReply,
-});
+Future<void> handleCommentAgentImpl(
+  String userId,
+  Map<String, dynamic> payload,
+  TaskContext context,
+) async {
+  final factId = payload['fact_id'] as String;
+  final combinedText = payload['combined_text'] as String;
+  final inputDateTime = tryParseUnixSeconds(payload['created_at_ts']);
+  final locationContextReminder =
+      payload['location_context_reminder'] as String?;
 
-typedef CommentMentionResolver = Future<String?> Function({
-  required String userId,
-  required String content,
-});
+  _logger.info(
+    "Running Comment Agent selection for fact $factId, user $userId",
+  );
 
-typedef SingleCharacterSelector = Future<CharacterModel?> Function({
-  required String userId,
-  required String inputContent,
-  required String factId,
-});
+  try {
+    // Load per-user comment settings
+    final settings = await CommentSettingsService.load(userId);
 
-typedef ManyCharacterSelector = Future<List<CharacterModel>> Function({
-  required String userId,
-  required String inputContent,
-  required String factId,
-  required int maxCharacters,
-});
-
-/// Decides who comments on a new record from the saved comment settings.
-///
-/// Automatic comments follow [CommentSettings.enableCharacterComment] and
-/// [CommentSettings.maxCommentCharacters]. An explicit character id or
-/// @mention still gets one reply when automatic comments are off.
-class CommentAgentTaskHandler {
-  CommentAgentTaskHandler({
-    Future<CommentSettings> Function(String userId)? loadSettings,
-    Future<bool> Function()? llmConfigured,
-    CommentMentionResolver? resolveMention,
-    SingleCharacterSelector? selectOne,
-    ManyCharacterSelector? selectMany,
-    CommentCharacterPoster? postReply,
-  })  : _loadSettings = loadSettings ?? CommentSettingsService.load,
-        _llmConfigured = llmConfigured ?? _defaultLlmConfigured,
-        _resolveMention = resolveMention ?? _resolveMentionedCharacterId,
-        _selectOne = selectOne ?? CharacterSelectionService.selectCharacter,
-        _selectMany = selectMany ?? _defaultSelectMany,
-        _postReply = postReply ?? _defaultPostReply;
-
-  final Future<CommentSettings> Function(String userId) _loadSettings;
-  final Future<bool> Function() _llmConfigured;
-  final CommentMentionResolver _resolveMention;
-  final SingleCharacterSelector _selectOne;
-  final ManyCharacterSelector _selectMany;
-  final CommentCharacterPoster _postReply;
-
-  Future<void> call(
-    String userId,
-    Map<String, dynamic> payload,
-    TaskContext context,
-  ) async {
-    final factId = payload['fact_id'] as String;
-    final combinedText = payload['combined_text'] as String;
-    final inputDateTime = tryParseUnixSeconds(payload['created_at_ts']);
-    final locationContextReminder =
-        payload['location_context_reminder'] as String?;
-
-    _logger.info(
-      "Running Comment Agent selection for fact $factId, user $userId",
+    // If character_id is explicitly provided in payload, use it (single
+    // character). Also support lightweight @mentions in the input text.
+    String? selectedCharId = payload['character_id'] as String?;
+    selectedCharId ??= await _resolveMentionedCharacterId(
+      userId: userId,
+      content: combinedText,
     );
+    final forceReply = selectedCharId != null;
 
-    try {
-      final settings = await _loadSettings(userId);
-      String? selectedCharId = payload['character_id'] as String?;
-      selectedCharId ??= await _resolveMention(
-        userId: userId,
-        content: combinedText,
+    // Check if character comments are enabled. Directly mentioned characters
+    // still answer because the user explicitly routed the turn to them.
+    if (!forceReply && !settings.enableCharacterComment) {
+      _logger.info(
+        'Character comments disabled — skipping comment agent for $factId',
       );
-      final forceReply = selectedCharId != null;
+      return;
+    }
 
-      if (!forceReply && !settings.enableCharacterComment) {
-        _logger.info(
-          'Character comments disabled — skipping comment agent for $factId',
-        );
-        return;
-      }
+    // Skip if LLM is not configured.
+    final llmConfig = await UserStorage.getAgentLLMConfig(
+      AgentDefinitions.commentAgent,
+      defaultClientKey: LLMConfig.defaultClientKey,
+    );
+    if (!llmConfig.isValid) {
+      _logger.info('No LLM configured — skipping comment agent for $factId');
+      return;
+    }
 
-      if (!await _llmConfigured()) {
-        _logger.info('No LLM configured — skipping comment agent for $factId');
-        return;
-      }
+    if (selectedCharId != null) {
+      // Explicit character — single comment
+      _logger.info("Using explicitly routed character $selectedCharId");
+      await processAICommentReply(
+        cardId: factId,
+        userId: userId,
+        userContent: Prompts.commentAgentInitialCommentPrompt,
+        characterId: selectedCharId,
+        rawInputContent: combinedText,
+        inputDateTime: inputDateTime,
+        locationContextReminder: locationContextReminder,
+        forceReply: forceReply,
+      );
+      return;
+    }
 
-      if (selectedCharId != null) {
-        _logger.info("Using explicitly routed character $selectedCharId");
-        await _post(
-          cardId: factId,
-          userId: userId,
-          characterId: selectedCharId,
-          rawInputContent: combinedText,
-          locationContextReminder: locationContextReminder,
-          inputDateTime: inputDateTime,
-          forceReply: forceReply,
-        );
-        return;
-      }
+    final maxChars = settings.maxCommentCharacters;
 
-      final maxChars = settings.maxCommentCharacters;
-      if (maxChars <= 1) {
-        final selectedChar = await _selectOne(
-          userId: userId,
-          inputContent: combinedText,
-          factId: factId,
-        );
-        if (selectedChar == null) {
-          _logger.info("No enabled characters, skipping comment agent");
-          return;
-        }
-        _logger.info(
-          "Selected character ${selectedChar.name} (${selectedChar.id}) for comment",
-        );
-        await _post(
-          cardId: factId,
-          userId: userId,
-          characterId: selectedChar.id,
-          rawInputContent: combinedText,
-          locationContextReminder: locationContextReminder,
-          inputDateTime: inputDateTime,
-          forceReply: false,
-        );
-        return;
-      }
-
-      final selectedChars = await _selectMany(
+    if (maxChars <= 1) {
+      // Single-character mode: keyword-based selection (no LLM call)
+      final selectedChar = await CharacterSelectionService.selectCharacter(
         userId: userId,
         inputContent: combinedText,
         factId: factId,
+      );
+
+      if (selectedChar == null) {
+        _logger.info("No enabled characters, skipping comment agent");
+        return;
+      }
+
+      _logger.info(
+        "Selected character ${selectedChar.name} (${selectedChar.id}) for comment",
+      );
+      await processAICommentReply(
+        cardId: factId,
+        userId: userId,
+        userContent: Prompts.commentAgentInitialCommentPrompt,
+        characterId: selectedChar.id,
+        rawInputContent: combinedText,
+        inputDateTime: inputDateTime,
+        locationContextReminder: locationContextReminder,
+        forceReply: false,
+      );
+    } else {
+      // Multi-character mode: LLM-based selection
+      final resources = await UserStorage.getAgentLLMResources(
+        AgentDefinitions.commentAgent,
+        defaultClientKey: LLMConfig.defaultClientKey,
+      );
+
+      final selectedChars =
+          await CharacterSelectionService.selectMultipleCharacters(
+        userId: userId,
+        inputContent: combinedText,
+        factId: factId,
+        client: resources.client,
+        modelConfig: resources.modelConfig,
         maxCharacters: maxChars,
       );
+
       if (selectedChars.isEmpty) {
         _logger.info("No enabled characters, skipping comment agent");
         return;
       }
 
-      // The selector is asked for at most [maxChars]. Take again so a longer
-      // model answer cannot comment past the setting.
-      for (final char in selectedChars.take(maxChars)) {
+      // Process characters sequentially so later characters can see earlier comments
+      for (final char in selectedChars) {
         _logger.info(
           "Processing comment from character ${char.name} (${char.id})",
         );
-        await _post(
+        await processAICommentReply(
           cardId: factId,
           userId: userId,
+          userContent: Prompts.commentAgentInitialCommentPrompt,
           characterId: char.id,
           rawInputContent: combinedText,
-          locationContextReminder: locationContextReminder,
           inputDateTime: inputDateTime,
+          locationContextReminder: locationContextReminder,
           forceReply: false,
         );
       }
-    } catch (e, stack) {
-      _logger.severe("CommentAgentHandler failed: $e", e, stack);
-      rethrowIfNonRetryable(e);
     }
+  } catch (e, stack) {
+    _logger.severe("CommentAgentHandler failed: $e", e, stack);
+    rethrowIfNonRetryable(e);
   }
-
-  Future<void> _post({
-    required String cardId,
-    required String userId,
-    required String characterId,
-    required String rawInputContent,
-    String? locationContextReminder,
-    DateTime? inputDateTime,
-    required bool forceReply,
-  }) {
-    return _postReply(
-      cardId: cardId,
-      userId: userId,
-      characterId: characterId,
-      rawInputContent: rawInputContent,
-      locationContextReminder: locationContextReminder,
-      inputDateTime: inputDateTime,
-      forceReply: forceReply,
-    );
-  }
-}
-
-final CommentAgentTaskHandler _defaultHandler = CommentAgentTaskHandler();
-
-Future<void> handleCommentAgentImpl(
-  String userId,
-  Map<String, dynamic> payload,
-  TaskContext context,
-) {
-  return _defaultHandler.call(userId, payload, context);
-}
-
-Future<bool> _defaultLlmConfigured() async {
-  final llmConfig = await UserStorage.getAgentLLMConfig(
-    AgentDefinitions.commentAgent,
-    defaultClientKey: LLMConfig.defaultClientKey,
-  );
-  return llmConfig.isValid;
-}
-
-Future<List<CharacterModel>> _defaultSelectMany({
-  required String userId,
-  required String inputContent,
-  required String factId,
-  required int maxCharacters,
-}) async {
-  final resources = await UserStorage.getAgentLLMResources(
-    AgentDefinitions.commentAgent,
-    defaultClientKey: LLMConfig.defaultClientKey,
-  );
-  return CharacterSelectionService.selectMultipleCharacters(
-    userId: userId,
-    inputContent: inputContent,
-    factId: factId,
-    client: resources.client,
-    modelConfig: resources.modelConfig,
-    maxCharacters: maxCharacters,
-  );
-}
-
-Future<void> _defaultPostReply({
-  required String cardId,
-  required String userId,
-  required String characterId,
-  required String rawInputContent,
-  String? locationContextReminder,
-  DateTime? inputDateTime,
-  required bool forceReply,
-}) {
-  return processAICommentReply(
-    cardId: cardId,
-    userId: userId,
-    userContent: Prompts.commentAgentInitialCommentPrompt,
-    characterId: characterId,
-    rawInputContent: rawInputContent,
-    locationContextReminder: locationContextReminder,
-    inputDateTime: inputDateTime,
-    forceReply: forceReply,
-  );
 }
 
 /// Handler for process_ai_reply task
