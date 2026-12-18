@@ -70,9 +70,10 @@ class CharacterHistoryAcquaintanceService {
     )) {
       return false;
     }
-    // An empty journal has no backlog. Leave the visit unfinished so the
-    // first real record can queue it later, without a model call now.
+
+    // Leave an empty journal unfinished until startup, chat open or re-enable.
     if (!await hasReadableMoment(userId)) return false;
+    if (!await _autonomyEnabled(userId)) return false;
 
     final bizId = taskBizId(character.id);
     if (await _taskExecutor.hasActiveTask(taskType: taskType, bizId: bizId)) {

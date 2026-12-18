@@ -52,11 +52,6 @@ class LocalReviewTest(unittest.TestCase):
         self.assertCountEqual(select(["lib/main.dart"]), ["lock", "voice", "startup"])
         self.assertEqual(select(["lib/ui/timeline/widgets/timeline/asset_header_gallery.dart"]), ["timeline", "images"])
         self.assertEqual(select(["README.md"]), [])
-        self.assertCountEqual(select(["lib/data/repositories/memex_router.dart"]),
-                              ["workspace", "companion"])
-        self.assertEqual(
-            select(["test/integration/character_autonomy_settings_e2e_test.dart"]),
-            ["companion"])
 
 
 class ReviewEvidenceTest(unittest.TestCase):

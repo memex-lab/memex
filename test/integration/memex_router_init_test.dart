@@ -134,17 +134,11 @@ void main() {
     const user = 'reader';
     await UserStorage.saveUser(user);
     await UserStorage.setWorkspaceStorageToCustom(user, root.path);
-    final settingsDir =
-        Directory('${root.path}/workspace/_$user/_UserSettings');
-    await settingsDir.create(recursive: true);
-    await File('${settingsDir.path}/comment_settings.yaml').writeAsString(
-      'show_insight_text: true\n'
-      'enable_character_comment: true\n'
-      'enable_character_autonomy: false\n'
-      'max_comment_characters: 1\n',
-    );
+    await FileSystemService.init(root.path);
+    await CommentSettingsService.save(
+        user, const CommentSettings(enableCharacterAutonomy: false));
     const cardId = '2026/05/18.md#ts_1';
-    final cards = FileSystemService.detached(dataRoot: root.path);
+    final cards = FileSystemService.instance;
     await cards.writeYamlFile(
       cards.getCardPath(user, cardId),
       const CardData(

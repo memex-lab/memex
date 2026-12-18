@@ -23,6 +23,8 @@ void main() {
     );
     var runs = 0;
     final handler = CharacterHistoryAcquaintanceTaskHandler(
+      autonomyEnabled: (_) async => true,
+      hasReadableHistory: (_) async => true,
       workspaceService: workspace,
       executionCoordinator: CharacterExecutionCoordinator(),
       characterLoader: (_, __) async => character,
@@ -77,6 +79,7 @@ void main() {
       executionCoordinator: CharacterExecutionCoordinator(),
       characterLoader: (_, __) async => character,
       autonomyEnabled: (_) async => false,
+      hasReadableHistory: (_) async => fail('Disabled visits must not scan'),
       acquaint: ({
         required userId,
         required character,
@@ -104,7 +107,8 @@ void main() {
   });
 
   test('an empty journal does not start the history visit', () async {
-    final root = await Directory.systemTemp.createTemp('history_handler_empty_');
+    final root =
+        await Directory.systemTemp.createTemp('history_handler_empty_');
     final workspace = CharacterWorkspaceService(
       fileSystem: FileSystemService.detached(dataRoot: root.path),
     );
@@ -137,6 +141,55 @@ void main() {
       {'character_id': character.id},
       TaskContext(
         taskId: 'history-empty',
+        taskType: 'character_history_acquaintance_task',
+      ),
+    );
+
+    expect(runs, 0);
+    expect(
+      await workspace.isHistoryAcquaintanceComplete('user-1', character.id),
+      isFalse,
+    );
+  });
+  test('switch disabled during history scan must block agent', () async {
+    final root =
+        await Directory.systemTemp.createTemp('history_handler_toggle_');
+    final workspace = CharacterWorkspaceService(
+      fileSystem: FileSystemService.detached(dataRoot: root.path),
+    );
+    final character = CharacterModel(
+      id: 'yaoyao',
+      name: '瑶瑶',
+      tags: const [],
+      persona: '她有自己的观察角度。',
+      enabled: true,
+    );
+    var runs = 0;
+    bool enabled = true;
+    final handler = CharacterHistoryAcquaintanceTaskHandler(
+      workspaceService: workspace,
+      executionCoordinator: CharacterExecutionCoordinator(),
+      characterLoader: (_, __) async => character,
+      autonomyEnabled: (_) async => enabled,
+      hasReadableHistory: (_) async {
+        enabled = false;
+        return true;
+      },
+      acquaint: ({
+        required userId,
+        required character,
+        CharacterWorkspaceService? workspaceService,
+      }) async {
+        runs++;
+      },
+    );
+    addTearDown(() => root.delete(recursive: true));
+
+    await handler.call(
+      'user-1',
+      {'character_id': character.id},
+      TaskContext(
+        taskId: 'history-toggle',
         taskType: 'character_history_acquaintance_task',
       ),
     );

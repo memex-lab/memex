@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:memex/config/app_flavor.dart';
 import 'package:memex/data/model/chat_events.dart';
 import 'package:memex/data/repositories/memex_router.dart';
+import 'package:memex/data/services/comment_settings_service.dart';
 import 'package:memex/data/services/file_system_service.dart';
 import 'package:memex/domain/models/card_model.dart';
 import 'package:memex/data/services/character_history_acquaintance_service.dart';
@@ -35,7 +36,6 @@ void main() {
       'the settings switch gates the history visit through reopen and a queued run',
       (tester) async {
     late MemexRouter router;
-    late File settingsFile;
     late AppDatabase db;
     const user = 'reader';
     await tester.binding.setSurfaceSize(const Size(800, 1600));
@@ -58,18 +58,11 @@ void main() {
       await UserStorage.initL10n();
       await UserStorage.saveUser(user);
       await UserStorage.setWorkspaceStorageToCustom(user, root.path);
-      settingsFile = File(
-        '${root.path}/workspace/_$user/_UserSettings/comment_settings.yaml',
-      );
-      await settingsFile.parent.create(recursive: true);
-      await settingsFile.writeAsString(
-        'show_insight_text: true\n'
-        'enable_character_comment: true\n'
-        'enable_character_autonomy: false\n'
-        'max_comment_characters: 1\n',
-      );
+      await FileSystemService.init(root.path);
+      await CommentSettingsService.save(
+          user, const CommentSettings(enableCharacterAutonomy: false));
       const cardId = '2026/05/18.md#ts_1';
-      final fs = FileSystemService.detached(dataRoot: root.path);
+      final fs = FileSystemService.instance;
       await fs.writeYamlFile(
         fs.getCardPath(user, cardId),
         const CardData(
@@ -99,10 +92,7 @@ void main() {
       await entered.future.timeout(const Duration(seconds: 10));
       release.complete();
       expect(
-        await router
-            .sendMessage('')
-            .first
-            .timeout(const Duration(seconds: 10)),
+        await router.sendMessage('').first.timeout(const Duration(seconds: 10)),
         isA<ChatErrorEvent>(),
       );
       // Keep the worker stopped so a queued visit cannot call a model.
@@ -154,16 +144,18 @@ void main() {
     // The control defaults to on until the saved preference loads.
     await waitForSwitch(false);
     expect(
-      await tester.runAsync(() => settingsFile.readAsString()),
-      contains('enable_character_autonomy: false'),
+      await tester.runAsync(
+          () => CommentSettingsService.isCharacterAutonomyEnabled(user)),
+      false,
     );
     expect(await tester.runAsync(companionTasks), isEmpty);
 
     await tester.tap(title);
     await waitForSwitch(true);
     expect(
-      await tester.runAsync(() => settingsFile.readAsString()),
-      contains('enable_character_autonomy: true'),
+      await tester.runAsync(
+          () => CommentSettingsService.isCharacterAutonomyEnabled(user)),
+      true,
     );
     expect(await tester.runAsync(companionTasks), [
       CharacterHistoryAcquaintanceService.taskType,
@@ -173,8 +165,9 @@ void main() {
     await tester.tap(title);
     await waitForSwitch(false);
     expect(
-      await tester.runAsync(() => settingsFile.readAsString()),
-      contains('enable_character_autonomy: false'),
+      await tester.runAsync(
+          () => CommentSettingsService.isCharacterAutonomyEnabled(user)),
+      false,
     );
     expect(await tester.runAsync(companionTasks), [
       CharacterHistoryAcquaintanceService.taskType,

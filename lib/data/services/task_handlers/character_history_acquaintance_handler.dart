@@ -34,7 +34,8 @@ class CharacterHistoryAcquaintanceTaskHandler {
             executionCoordinator ?? CharacterExecutionCoordinator.instance,
         _autonomyEnabled = autonomyEnabled ??
             CommentSettingsService.isCharacterAutonomyEnabled,
-        _hasReadableHistory = hasReadableHistory ?? ((_) async => true);
+        _hasReadableHistory = hasReadableHistory ??
+            CharacterHistoryAcquaintanceService.instance.hasReadableMoment;
 
   final CharacterWorkspaceService _workspaceService;
   final Future<CharacterModel?> Function(String, String) _characterLoader;
@@ -72,6 +73,8 @@ class CharacterHistoryAcquaintanceTaskHandler {
         if (!await _autonomyEnabled(userId)) return;
         // A visit queued before any record existed should not call the model.
         if (!await _hasReadableHistory(userId)) return;
+        // Scanning the journal may outlast a change to the saved preference.
+        if (!await _autonomyEnabled(userId)) return;
         try {
           await _acquaint(
             userId: userId,
@@ -87,10 +90,7 @@ class CharacterHistoryAcquaintanceTaskHandler {
 }
 
 final CharacterHistoryAcquaintanceTaskHandler _defaultHandler =
-    CharacterHistoryAcquaintanceTaskHandler(
-  hasReadableHistory:
-      CharacterHistoryAcquaintanceService.instance.hasReadableMoment,
-);
+    CharacterHistoryAcquaintanceTaskHandler();
 
 Future<void> handleCharacterHistoryAcquaintanceImpl(
   String userId,
