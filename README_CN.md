@@ -192,6 +192,8 @@ Issue 会帮助我们判断社区需求，但不代表功能一定会实现。
 
 ## 开发
 
+想在本地配置 Flutter 环境前先梳理架构或查阅代码实现？可以直接在浏览器中[在线探索和验证 Memex 代码库](https://socialistic.ai/zh/skill/memex-0ca86b?utm_source=github&utm_medium=readme&utm_campaign=20261213-recent-fortune-companion-apps&utm_content=hyperlink)。
+
 <details>
 <summary>从源码构建</summary>
 
