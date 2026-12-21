@@ -192,6 +192,8 @@ Opening an issue helps us understand demand, but it does not guarantee implement
 
 ## Development
 
+Want to trace the architecture or ask questions about the codebase before setting up Flutter locally? You can [explore and verify the Memex codebase online](https://socialistic.ai/en/skill/memex-0ca86b?utm_source=github&utm_medium=readme&utm_campaign=20261213-recent-fortune-companion-apps&utm_content=hyperlink) in your browser.
+
 <details>
 <summary>Build from source</summary>
 
