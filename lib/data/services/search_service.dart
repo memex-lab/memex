@@ -35,6 +35,11 @@ class SearchService {
   final Logger _logger = getLogger('SearchService');
 
   bool _initialized = false;
+  int _initGeneration = 0;
+
+  /// Test hook for a PKM directory that cannot be listed.
+  @visibleForTesting
+  Future<List<FileSystemEntity>> Function(Directory dir)? debugListPkmEntities;
 
   // ---------------------------------------------------------------------------
   // Initialization
@@ -48,19 +53,7 @@ class SearchService {
   /// background so historical data gets indexed.
   void init(String userId) {
     _initializeSubscriptions(userId);
-    if (AppDatabase.isInitialized && AppDatabase.instance.needsFtsRebuild) {
-      final database = AppDatabase.instance;
-      final fileSystem = FileSystemService.instance;
-      database.clearFtsRebuildFlag();
-      unawaited(Future(() async {
-        try {
-          await _rebuildAll(userId, database.searchDao, fileSystem);
-          _logger.info('Post-migration FTS rebuild completed');
-        } catch (error) {
-          _logger.warning('Post-migration FTS rebuild failed: $error');
-        }
-      }));
-    }
+    _schedulePendingFtsRebuild(userId);
   }
 
   /// Initialize search inside a short-lived background isolate.
@@ -70,27 +63,79 @@ class SearchService {
   /// flag and leave historical records absent from the index.
   Future<void> initForBackground(String userId) async {
     _initializeSubscriptions(userId);
-    if (!AppDatabase.isInitialized || !AppDatabase.instance.needsFtsRebuild) {
+    if (!AppDatabase.isInitialized ||
+        !await AppDatabase.instance.readFtsRebuildPending()) {
       return;
     }
     final database = AppDatabase.instance;
     final fileSystem = FileSystemService.instance;
     _logger.info('FTS tables newly created via migration — rebuilding index');
     await _rebuildAll(userId, database.searchDao, fileSystem);
-    database.clearFtsRebuildFlag();
+    await database.clearPersistedFtsRebuildFlag();
     _logger.info('Post-migration FTS rebuild completed');
   }
 
   void _initializeSubscriptions(String userId) {
     if (_initialized) return;
     _initialized = true;
+    _initGeneration++;
     _subscribeToDataChanges();
     _bridgeFileOperationEvents(userId);
+  }
+
+  void _schedulePendingFtsRebuild(String userId) {
+    final scheduledGeneration = _initGeneration;
+    Future<void>(() async {
+      if (!AppDatabase.isInitialized ||
+          !await AppDatabase.instance.readFtsRebuildPending()) {
+        return;
+      }
+      if (!shouldRunDeferredFtsRebuild(
+        scheduledGeneration: scheduledGeneration,
+        currentGeneration: _initGeneration,
+        initialized: _initialized,
+      )) {
+        return;
+      }
+      _logger.info(
+          'FTS tables newly created via migration — scheduling full rebuild');
+      // Defer so first Timeline paint is not competing with jieba + full scans.
+      // Keep the pending flag until this callback actually rebuilds, so logout
+      // or process death can retry on the next init.
+      Future<void>.delayed(const Duration(seconds: 3), () async {
+        final stillValid = shouldRunDeferredFtsRebuild(
+          scheduledGeneration: scheduledGeneration,
+          currentGeneration: _initGeneration,
+          initialized: _initialized,
+        );
+        if (!stillValid) {
+          return;
+        }
+        try {
+          await rebuildAll(userId);
+          final stillThisInit = shouldRunDeferredFtsRebuild(
+            scheduledGeneration: scheduledGeneration,
+            currentGeneration: _initGeneration,
+            initialized: _initialized,
+          );
+          if (!shouldKeepPendingFtsRebuild(
+            deferredCallbackStillValid: stillThisInit,
+            rebuildSucceeded: true,
+          )) {
+            await AppDatabase.instance.clearPersistedFtsRebuildFlag();
+          }
+          _logger.info('Post-migration FTS rebuild completed');
+        } catch (e) {
+          _logger.warning('Post-migration FTS rebuild failed: $e');
+        }
+      });
+    });
   }
 
   /// Reset state on logout so the next login re-initializes.
   void reset() {
     _initialized = false;
+    _initGeneration++;
     FileOperationService.instance.onFileChanged = null;
     JiebaSegmenter.instance.dispose();
   }
@@ -351,6 +396,9 @@ class SearchService {
           insight: cardData.insight?.text ?? '',
         );
         count++;
+        if (shouldYieldFtsRebuild(count)) {
+          await Future<void>.delayed(Duration.zero);
+        }
       } catch (e) {
         _logger.warning('Error indexing card file $cardFile: $e');
       }
@@ -378,10 +426,14 @@ class SearchService {
 
     List<FileSystemEntity> entities = [];
     try {
-      entities = await dir.list(recursive: true, followLinks: false).toList();
+      entities = debugListPkmEntities == null
+          ? await dir.list(recursive: true, followLinks: false).toList()
+          : await debugListPkmEntities!(dir);
     } catch (e) {
+      // The index was already cleared. Leave the failure visible so a pending
+      // migration rebuild is not marked complete.
       _logger.warning('Error listing PKM directory for FTS rebuild: $e');
-      return;
+      rethrow;
     }
 
     int count = 0;
@@ -403,6 +455,9 @@ class SearchService {
           content: content,
         );
         count++;
+        if (shouldYieldFtsRebuild(count)) {
+          await Future<void>.delayed(Duration.zero);
+        }
       } catch (e) {
         _logger.warning('Error indexing PKM file ${file.path}: $e');
       }
@@ -461,6 +516,31 @@ class SearchService {
         _stringValue(before['fact']) != _stringValue(after['fact']) ||
         _stringListValue(before['tags']) != _stringListValue(after['tags']) ||
         _insightText(before['insight']) != _insightText(after['insight']);
+  }
+
+  @visibleForTesting
+  static const int ftsRebuildYieldEvery = 8;
+
+  @visibleForTesting
+  bool shouldYieldFtsRebuild(int indexedCount) {
+    return indexedCount > 0 && indexedCount % ftsRebuildYieldEvery == 0;
+  }
+
+  @visibleForTesting
+  bool shouldRunDeferredFtsRebuild({
+    required int scheduledGeneration,
+    required int currentGeneration,
+    required bool initialized,
+  }) {
+    return initialized && scheduledGeneration == currentGeneration;
+  }
+
+  @visibleForTesting
+  bool shouldKeepPendingFtsRebuild({
+    required bool deferredCallbackStillValid,
+    required bool rebuildSucceeded,
+  }) {
+    return !deferredCallbackStillValid || !rebuildSucceeded;
   }
 
   @visibleForTesting
