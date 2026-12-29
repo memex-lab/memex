@@ -185,8 +185,14 @@ class QueryMatcher {
   static bool _isAsciiWordCode(int code) {
     return (code >= 0x30 && code <= 0x39) ||
         (code >= 0x61 && code <= 0x7A) ||
+        (code >= 0x41 && code <= 0x5A) ||
         code == 0x5F ||
         code == 0x2D;
+  }
+
+  static int _lowerAscii(int code) {
+    if (code >= 0x41 && code <= 0x5A) return code + 32;
+    return code;
   }
 
   static String _tokenizeFallback(String text) {
@@ -215,7 +221,7 @@ class QueryMatcher {
         _flushFtsAscii(tokens, buffer);
         tokens.add(String.fromCharCode(code));
       } else if (_isAsciiWordCode(code)) {
-        buffer.writeCharCode(code);
+        buffer.writeCharCode(_lowerAscii(code));
       } else {
         _flushFtsAscii(tokens, buffer);
       }
