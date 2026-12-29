@@ -127,6 +127,19 @@ enabled: true
     expect(messages.single.characterId, '3');
   });
 
+  test('multi-character routing caps distinct enabled IDs in model order',
+      () async {
+    final selected = await CharacterSelectionService.selectMultipleCharacters(
+      userId: 'selection_cap',
+      inputContent: 'A long day at the desk',
+      factId: '2026/05/29.md#ts_1',
+      client: _CapturingTextClient('4,4,unknown,2,3'),
+      modelConfig: ModelConfig(model: 'test-model'),
+      maxCharacters: 2,
+    );
+    expect(selected.map((character) => character.id), ['4', '2']);
+  });
+
   test('multi-character routing nudges multiple voices without forcing fill',
       () async {
     final userId = 'selection_user_${DateTime.now().microsecondsSinceEpoch}';

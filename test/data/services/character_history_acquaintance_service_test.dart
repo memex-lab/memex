@@ -90,4 +90,71 @@ void main() {
     );
     expect(await db.select(db.tasks).get(), hasLength(1));
   });
+
+  test(
+      'skips the history visit while perception is off and queues it when the switch comes back on',
+      () async {
+    final root = await Directory.systemTemp.createTemp('character_history_');
+    final fileSystem = FileSystemService.detached(dataRoot: root.path);
+    final workspace = CharacterWorkspaceService(fileSystem: fileSystem);
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    final executor = LocalTaskExecutor.forTesting(db: db);
+    var autonomyEnabled = false;
+    final service = CharacterHistoryAcquaintanceService.forTesting(
+      fileSystem: fileSystem,
+      workspaceService: workspace,
+      taskExecutor: executor,
+      autonomyEnabled: (_) async => autonomyEnabled,
+    );
+    final character = CharacterModel(
+      id: 'yaoyao',
+      name: '瑶瑶',
+      tags: const [],
+      persona: '她对平常生活里的小事很好奇。',
+      enabled: true,
+    );
+    addTearDown(() async {
+      await db.close();
+      await root.delete(recursive: true);
+    });
+
+    expect(
+      await service.ensureScheduled(userId: 'user-1', character: character),
+      isFalse,
+    );
+    expect(await db.select(db.tasks).get(), isEmpty);
+    expect(
+      await workspace.isHistoryAcquaintanceComplete('user-1', character.id),
+      isFalse,
+    );
+
+    autonomyEnabled = true;
+    expect(
+      await service.ensureScheduled(userId: 'user-1', character: character),
+      isFalse,
+    );
+    expect(await db.select(db.tasks).get(), isEmpty);
+    expect(
+      await workspace.isHistoryAcquaintanceComplete('user-1', character.id),
+      isFalse,
+    );
+
+    const cardId = '2026/07/13.md#ts_1';
+    await fileSystem.writeYamlFile(
+      fileSystem.getCardPath('user-1', cardId),
+      const CardData(
+        factId: cardId,
+        timestamp: 1783951200,
+        status: 'completed',
+        tags: [],
+        uiConfigs: [],
+        fact: '小朋友说现在每天都玩不够。',
+      ).toJson(),
+    );
+    expect(
+      await service.ensureScheduled(userId: 'user-1', character: character),
+      isTrue,
+    );
+    expect(await db.select(db.tasks).get(), hasLength(1));
+  });
 }

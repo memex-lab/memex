@@ -52,42 +52,54 @@ class JournalModelFixture {
       }
     }
     if (name != null) calls.add(name);
-    final streaming = body['stream'] == true;
-    final reply = {
-      'role': 'assistant',
-      if (name == null) 'content': 'Done.',
-      if (name != null)
-        'tool_calls': [
-          {
-            if (streaming) 'index': 0,
-            'id': 'call_${calls.length}',
-            'type': 'function',
-            'function': {'name': name, 'arguments': jsonEncode(arguments)},
-          }
-        ],
-    };
-    final response = {
-      'id': 'journal-response',
-      'model': 'journal-test',
-      'choices': [
+    await sendModelReply(request,
+        streaming: body['stream'] == true,
+        callId: 'call_${calls.length}',
+        name: name,
+        arguments: arguments);
+  }
+}
+
+Future<void> sendModelReply(
+  HttpRequest request, {
+  required bool streaming,
+  required String callId,
+  String? name,
+  Map<String, dynamic> arguments = const {},
+  String text = 'Done.',
+}) async {
+  final reply = {
+    'role': 'assistant',
+    if (name == null) 'content': text,
+    if (name != null)
+      'tool_calls': [
         {
-          'index': 0,
-          if (streaming) 'delta': reply else 'message': reply,
-          'finish_reason': name == null ? 'stop' : 'tool_calls',
+          if (streaming) 'index': 0,
+          'id': callId,
+          'type': 'function',
+          'function': {'name': name, 'arguments': jsonEncode(arguments)},
         }
       ],
-    };
-    if (streaming) {
-      request.response.headers.contentType =
-          ContentType('text', 'event-stream');
-      request.response
-          .write('data: ${jsonEncode(response)}\n\ndata: [DONE]\n\n');
-    } else {
-      request.response.headers.contentType = ContentType.json;
-      request.response.write(jsonEncode(response));
-    }
-    await request.response.close();
+  };
+  final response = {
+    'id': 'journal-response',
+    'model': 'journal-test',
+    'choices': [
+      {
+        'index': 0,
+        if (streaming) 'delta': reply else 'message': reply,
+        'finish_reason': name == null ? 'stop' : 'tool_calls',
+      }
+    ],
+  };
+  if (streaming) {
+    request.response.headers.contentType = ContentType('text', 'event-stream');
+    request.response.write('data: ${jsonEncode(response)}\n\ndata: [DONE]\n\n');
+  } else {
+    request.response.headers.contentType = ContentType.json;
+    request.response.write(jsonEncode(response));
   }
+  await request.response.close();
 }
 
 /// Flutter's widget binding normally synthesizes HTTP 400 responses. Permit
