@@ -160,6 +160,29 @@ void main() {
     expect(find.text(UserStorage.l10n.enableAppLock), findsOneWidget);
   });
 
+  testWidgets('app lock settings shows the enable switch on a rounded card',
+      (tester) async {
+    const channel = MethodChannel('plugins.flutter.io/local_auth');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (_) async => <String>[]);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(const MaterialApp(home: AppLockSettingsPage()));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SwitchListTile), findsOneWidget);
+    final material = tester.widget<Material>(
+      find
+          .ancestor(
+            of: find.byType(SwitchListTile),
+            matching: find.byType(Material),
+          )
+          .first,
+    );
+    expect(material.color, Colors.white);
+    expect(material.borderRadius, BorderRadius.circular(16));
+  });
+
   testWidgets('official route opens the existing Memex auth flow', (
     tester,
   ) async {
