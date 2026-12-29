@@ -308,6 +308,109 @@ void main() {
     expect(await AppDatabase.instance.readFtsRebuildPending(), isTrue);
   });
 
+  test('a deferred rebuild keeps pending after a failed PKM listing', () async {
+    await FileSystemService.init(root.path);
+    await AppDatabase.init(userId);
+    await AppDatabase.instance.markFtsRebuildPending();
+    final pkm = Directory(FileSystemService.instance.getPkmPath(userId));
+    await pkm.create(recursive: true);
+    SearchService.instance.debugListPkmEntities = (_) async {
+      throw const FileSystemException('listing failed');
+    };
+    addTearDown(() => SearchService.instance.debugListPkmEntities = null);
+
+    SearchService.instance.init(userId);
+    await Future<void>.delayed(const Duration(seconds: 4));
+
+    expect(await AppDatabase.instance.readFtsRebuildPending(), isTrue);
+  });
+
+  test('a deferred rebuild retry clears pending after listing recovers',
+      () async {
+    await FileSystemService.init(root.path);
+    await AppDatabase.init(userId);
+    await AppDatabase.instance.markFtsRebuildPending();
+    final pkm = Directory(FileSystemService.instance.getPkmPath(userId));
+    await pkm.create(recursive: true);
+    await File(
+      '${pkm.path}/retry-note.md',
+    ).writeAsString('retry listing marker');
+    SearchService.instance.debugListPkmEntities = (_) async {
+      throw const FileSystemException('listing failed');
+    };
+    addTearDown(() => SearchService.instance.debugListPkmEntities = null);
+
+    SearchService.instance.init(userId);
+    await Future<void>.delayed(const Duration(seconds: 4));
+    expect(await AppDatabase.instance.readFtsRebuildPending(), isTrue);
+
+    SearchService.instance.debugListPkmEntities = null;
+    SearchService.instance.reset();
+    SearchService.instance.init(userId);
+    await Future<void>.delayed(const Duration(seconds: 4));
+
+    expect(await AppDatabase.instance.readFtsRebuildPending(), isFalse);
+    final indexed =
+        await AppDatabase.instance.searchDao.searchPkmFiles('retry');
+    expect(indexed, isNotEmpty);
+  });
+
+  test('reset during the deferred delay keeps pending and rebuilds later',
+      () async {
+    await FileSystemService.init(root.path);
+    await AppDatabase.init(userId);
+    await AppDatabase.instance.markFtsRebuildPending();
+    expect(
+      await FileSystemService.instance.safeWriteCardFile(
+        userId,
+        factId,
+        const CardData(
+          factId: factId,
+          timestamp: 1764921600,
+          status: 'completed',
+          title: 'Deferred marker',
+          fact: 'deferred rebuild after reset',
+          tags: [],
+          uiConfigs: [],
+        ),
+      ),
+      isTrue,
+    );
+
+    SearchService.instance.init(userId);
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    SearchService.instance.reset();
+    expect(await AppDatabase.instance.readFtsRebuildPending(), isTrue);
+
+    SearchService.instance.init(userId);
+    await Future<void>.delayed(const Duration(seconds: 4));
+
+    expect(await AppDatabase.instance.readFtsRebuildPending(), isFalse);
+    final indexed =
+        await AppDatabase.instance.searchDao.searchCards('deferred');
+    expect(indexed.map((row) => row['fact_id']), contains(factId));
+  });
+
+  test('an in-flight workspace reset does not clear another user rebuild',
+      () async {
+    await FileSystemService.init(root.path);
+    await AppDatabase.init(userId);
+    await AppDatabase.instance.markFtsRebuildPending();
+    SearchService.instance.init(userId);
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    SearchService.instance.reset();
+    await AppDatabase.closeCurrent();
+
+    const nextUser = 'inflight-background-user';
+    await AppDatabase.init(nextUser);
+    await AppDatabase.instance.markFtsRebuildPending();
+    expect(await AppDatabase.instance.readFtsRebuildPending(), isTrue);
+
+    await AppDatabase.closeCurrent();
+    await AppDatabase.init(userId);
+    expect(await AppDatabase.instance.readFtsRebuildPending(), isTrue);
+  });
+
   test('a new user does not join the previous user migration rebuild',
       () async {
     await FileSystemService.init(root.path);
