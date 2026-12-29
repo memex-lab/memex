@@ -227,9 +227,8 @@ class _AppLockSettingsPageState extends State<AppLockSettingsPage> {
   }
 
   Widget _buildSettingCard({required Widget child}) {
-    return Container(
+    return DecoratedBox(
       decoration: BoxDecoration(
-        color: Colors.white,
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
@@ -239,7 +238,12 @@ class _AppLockSettingsPageState extends State<AppLockSettingsPage> {
           ),
         ],
       ),
-      child: child,
+      child: Material(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        clipBehavior: Clip.antiAlias,
+        child: child,
+      ),
     );
   }
 }
